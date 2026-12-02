@@ -1,0 +1,26 @@
+import type { Metadata, Viewport } from "next";
+import { Cormorant_Garamond, Dancing_Script, Inter, Nunito } from "next/font/google";
+import "./globals.css";
+
+const inter = Inter({ subsets: ["latin", "vietnamese"], variable: "--font-inter" });
+const soft = Nunito({ subsets: ["latin", "vietnamese"], weight: ["600", "700", "800"], variable: "--font-nunito" });
+const script = Dancing_Script({ subsets: ["latin", "vietnamese"], weight: ["500", "600", "700"], variable: "--font-script" });
+const cormorant = Cormorant_Garamond({
+  subsets: ["latin", "vietnamese"],
+  weight: ["500", "600", "700"],
+  variable: "--font-cormorant",
+});
+
+export const metadata: Metadata = {
+  title: "Phỉ Thúy Thiên Hường · Quản lý doanh thu",
+  description: "Quản lý doanh thu cửa hàng ngọc phỉ thúy",
+};
+export const viewport: Viewport = { themeColor: "#0e4d3a", width: "device-width", initialScale: 1 };
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="vi" className={`${inter.variable} ${cormorant.variable} ${script.variable} ${soft.variable}`}>
+      <body>{children}</body>
+    </html>
+  );
+}

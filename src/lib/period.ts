@@ -1,0 +1,39 @@
+export type PeriodKey = "today" | "week" | "month" | "year" | "custom";
+
+export const PERIODS: { key: PeriodKey; label: string }[] = [
+  { key: "today", label: "Hôm nay" },
+  { key: "week", label: "Tuần này" },
+  { key: "month", label: "Tháng này" },
+  { key: "year", label: "Năm nay" },
+  { key: "custom", label: "Tuỳ chọn" },
+];
+
+const iso = (d: Date) => d.toISOString().slice(0, 10);
+/** Ngày hiện tại theo giờ Việt Nam (UTC+7) */
+export function todayVN() {
+  return iso(new Date(Date.now() + 7 * 3600_000));
+}
+const parse = (s: string) => new Date(`${s}T00:00:00Z`);
+const valid = (s?: string) => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s);
+
+export function resolvePeriod(sp: { p?: string; from?: string; to?: string }) {
+  const key = (PERIODS.find((x) => x.key === sp.p)?.key ?? "month") as PeriodKey;
+  const today = todayVN();
+  const t = parse(today);
+  let from = today;
+  let to = today;
+  if (key === "week") {
+    const dow = (t.getUTCDay() + 6) % 7; // Thứ 2 = 0
+    from = iso(new Date(t.getTime() - dow * 86400_000));
+  } else if (key === "month") {
+    from = today.slice(0, 8) + "01";
+  } else if (key === "year") {
+    from = today.slice(0, 4) + "-01-01";
+  } else if (key === "custom") {
+    from = valid(sp.from) ? sp.from! : today.slice(0, 8) + "01";
+    to = valid(sp.to) ? sp.to! : today;
+    if (from > to) [from, to] = [to, from];
+  }
+  const days = Math.round((parse(to).getTime() - parse(from).getTime()) / 86400_000) + 1;
+  return { key, from, to, days };
+}

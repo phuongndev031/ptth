@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 1200" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <!-- Mây ngọc: nền xanh đậm - xanh sáng, chuyển loang -->
+    <filter id="cloud" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="0.0035 0.008" numOctaves="5" seed="11" result="n"/>
+      <feTurbulence type="fractalNoise" baseFrequency="0.0018 0.004" numOctaves="2" seed="3" result="d"/>
+      <feDisplacementMap in="n" in2="d" scale="380" xChannelSelector="R" yChannelSelector="G"/>
+      <feColorMatrix type="matrix" values="1 0 0 0 0  1 0 0 0 0  1 0 0 0 0  0 0 0 0 1"/>
+      <feComponentTransfer>
+        <feFuncR type="table" tableValues="0.02 0.05 0.13 0.30 0.52"/>
+        <feFuncG type="table" tableValues="0.13 0.27 0.46 0.66 0.82"/>
+        <feFuncB type="table" tableValues="0.08 0.16 0.27 0.40 0.52"/>
+      </feComponentTransfer>
+    </filter>
+    <!-- Mây trắng sữa đục -->
+    <filter id="milk" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="0.006 0.014" numOctaves="4" seed="29"/>
+      <feColorMatrix type="matrix" values="0 0 0 0 0.85  0 0 0 0 1  0 0 0 0 0.93  0.9 0 0 0 -0.32"/>
+      <feGaussianBlur stdDeviation="14"/>
+    </filter>
+    <!-- Vân ngọc mảnh -->
+    <filter id="veins" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+      <feTurbulence type="turbulence" baseFrequency="0.004 0.011" numOctaves="3" seed="5"/>
+      <feColorMatrix type="matrix" values="1 0 0 0 0  1 0 0 0 0  1 0 0 0 0  0 0 0 0 1"/>
+      <feComponentTransfer>
+        <feFuncR type="discrete" tableValues="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0"/>
+      </feComponentTransfer>
+      <feColorMatrix type="matrix" values="0 0 0 0 0.8  0 0 0 0 1  0 0 0 0 0.9  1 0 0 0 0"/>
+      <feGaussianBlur stdDeviation="0.8"/>
+    </filter>
+    <!-- Đốm khoáng vàng -->
+    <filter id="flecks" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="0.09" numOctaves="2" seed="41"/>
+      <feColorMatrix type="matrix" values="1 0 0 0 0  1 0 0 0 0  1 0 0 0 0  0 0 0 0 1"/>
+      <feComponentTransfer>
+        <feFuncR type="discrete" tableValues="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1"/>
+      </feComponentTransfer>
+      <feColorMatrix type="matrix" values="0 0 0 0 0.86  0 0 0 0 0.72  0 0 0 0 0.35  1 0 0 0 0"/>
+    </filter>
+    <linearGradient id="gloss" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity="0.22"/>
+      <stop offset="0.35" stop-color="#fff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000" stop-opacity="0.25"/>
+    </linearGradient>
+  </defs>
+  <rect width="900" height="1200" filter="url(#cloud)"/>
+  <rect width="900" height="1200" filter="url(#milk)" opacity="0.5"/>
+  <rect width="900" height="1200" filter="url(#flecks)" opacity="0.5"/>
+  <rect width="900" height="1200" fill="url(#gloss)"/>
+</svg>

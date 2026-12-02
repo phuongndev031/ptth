@@ -1,0 +1,333 @@
+"use client";
+import { useActionState, useEffect, useRef, useState, useTransition } from "react";
+import { collectPayment, deleteSale, saveSale } from "@/actions/sales";
+import { CATEGORIES } from "@/lib/categories";
+import { owed, payStatus } from "@/lib/debt";
+import { vnd } from "@/lib/format";
+import { DatePicker } from "./ui/date-picker";
+import type { Sale } from "@/db/schema";
+
+const nf = new Intl.NumberFormat("vi-VN");
+const todayVN = () => new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+
+/** đồng → chuỗi "triệu" để hiển thị trong ô nhập, VD 12500000 → "12,5" */
+const toMillions = (dong?: number) =>
+  dong ? String(Math.round((dong / 1e6) * 1e6) / 1e6).replace(".", ",") : "";
+/** chuỗi triệu (cho phép "." hoặc ",") → đồng nguyên, VD "12.5" / "12,5" → 12500000 */
+const toDong = (s: string) => Math.round(parseFloat(s.replace(",", ".")) * 1e6) || 0;
+
+/**
+ * Ô nhập tiền tính bằng TRIỆU ĐỒNG; chấp nhận cả "." và "," làm dấu thập phân.
+ * Giá trị gửi lên server (input ẩn) luôn là số đồng nguyên.
+ */
+export function MoneyInput({ name, defaultValue, ...rest }: { name: string; defaultValue?: number; placeholder?: string; autoFocus?: boolean }) {
+  const [v, setV] = useState(toMillions(defaultValue));
+  const dong = toDong(v);
+  return (
+    <div>
+      <div className="relative">
+        <input type="hidden" name={name} value={dong} />
+        <input
+          {...rest}
+          value={v}
+          inputMode="decimal"
+          autoComplete="off"
+          className="field tnum has-suffix"
+          onChange={(e) => {
+            let s = e.target.value.replace(/[^\d.,]/g, "");
+            const i = s.search(/[.,]/);
+            if (i >= 0) s = s.slice(0, i + 1) + s.slice(i + 1).replace(/[.,]/g, "").slice(0, 6); // 1 dấu thập phân, tối đa 6 số lẻ
+            setV(s);
+          }}
+        />
+        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted">triệu</span>
+      </div>
+      <p className="tnum mt-1 h-4 text-xs text-muted">{dong > 0 ? `= ${nf.format(dong)} ₫` : ""}</p>
+    </div>
+  );
+}
+
+function SaleForm({ sale, onDone }: { sale?: Sale; onDone: () => void }) {
+  const [state, action, pending] = useActionState(saveSale, undefined);
+  const [cat, setCat] = useState<string>(sale?.category ?? CATEGORIES[0]);
+  const st = sale ? payStatus(sale.price, sale.paid) : "paid";
+  const [mode, setMode] = useState<"full" | "deposit" | "none">(st === "paid" ? "full" : st === "partial" ? "deposit" : "none");
+  useEffect(() => {
+    if (state?.ok) onDone();
+  }, [state, onDone]);
+
+  return (
+    <form action={action} className="space-y-4 p-6">
+      <h2 className="font-serif text-3xl font-semibold">{sale ? "Sửa đơn bán" : "Bán hàng"}</h2>
+      {sale && <input type="hidden" name="id" value={sale.id} />}
+      <input type="hidden" name="category" value={cat} />
+
+      <div>
+        <label className="label">Giá bán (triệu đồng)</label>
+        <MoneyInput name="price" defaultValue={sale?.price} placeholder="0" autoFocus />
+      </div>
+      <div>
+        <label className="label">Sản phẩm</label>
+        <input className="field" name="itemName" defaultValue={sale?.itemName} placeholder="VD: Vòng tay phỉ thúy băng chủng" />
+      </div>
+      <div>
+        <label className="label">Loại</label>
+        <div className="flex flex-wrap gap-2">
+          {CATEGORIES.map((c) => (
+            <button
+              key={c}
+              type="button"
+              onClick={() => setCat(c)}
+              className={`chip rounded-full border px-3.5 py-1.5 text-sm ${
+                cat === c ? "border-jade bg-jade text-white" : "border-line bg-bg text-ink hover:border-jade"
+              }`}
+            >
+              {c}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label className="label">Giá vốn (triệu đồng)</label>
+          <MoneyInput name="cost" defaultValue={sale?.cost} placeholder="0" />
+        </div>
+        <div>
+          <label className="label">Ngày bán</label>
+          <DatePicker name="soldAt" defaultValue={sale?.soldAt ?? todayVN()} />
+        </div>
+      </div>
+      <div className="space-y-3 rounded-2xl border border-line bg-bg/50 p-3.5">
+        <input type="hidden" name="payMode" value={mode} />
+        <div>
+          <label className="label">Khách thanh toán</label>
+          <div className="flex flex-wrap gap-2">
+            {(
+              [
+                ["full", "Thu đủ"],
+                ["deposit", "Đã cọc"],
+                ["none", "Chưa thu (nợ)"],
+              ] as const
+            ).map(([k, label]) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setMode(k)}
+                className={`chip rounded-full border px-3.5 py-1.5 text-sm ${
+                  mode === k
+                    ? k === "full" ? "border-jade bg-jade text-white" : "border-[#c0674f] bg-[#c0674f] text-white"
+                    : "border-line bg-surface text-ink hover:border-jade"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+        {mode === "deposit" && (
+          <div>
+            <label className="label">Số tiền đã cọc (triệu đồng)</label>
+            <MoneyInput name="paid" defaultValue={st === "partial" ? sale?.paid : undefined} placeholder="0" />
+          </div>
+        )}
+        {mode !== "full" && (
+          <div>
+            <label className="label">Hẹn thu nốt ngày (không bắt buộc)</label>
+            <DatePicker name="dueAt" defaultValue={sale?.dueAt ?? ""} />
+          </div>
+        )}
+      </div>
+      <div>
+        <label className="label">Khách hàng (không bắt buộc)</label>
+        <input className="field" name="customer" defaultValue={sale?.customer ?? ""} />
+      </div>
+      <div>
+        <label className="label">Ghi chú (không bắt buộc)</label>
+        <textarea className="field" name="note" rows={2} defaultValue={sale?.note ?? ""} />
+      </div>
+
+      {state?.error && <p className="text-sm text-danger">{state.error}</p>}
+      <div className="flex gap-3 pt-1">
+        <button type="button" className="btn btn-ghost flex-1" onClick={onDone}>
+          Huỷ
+        </button>
+        <button className="btn btn-jade flex-[2]" disabled={pending}>
+          {pending ? "Đang lưu…" : "Lưu đơn"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+export function Dialog({ open, onClose, children, small }: { open: boolean; onClose: () => void; children: React.ReactNode; small?: boolean }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = ref.current;
+    if (!d) return;
+    if (open && !d.open) d.showModal();
+    if (!open && d.open) d.close();
+  }, [open]);
+  return (
+    <dialog
+      ref={ref}
+      className={small ? "sheet sheet-sm" : "sheet"}
+      onClose={onClose}
+      onClick={(e) => e.target === ref.current && onClose()}
+    >
+      {open && children}
+    </dialog>
+  );
+}
+
+export function NewSaleButton({ variant = "button" }: { variant?: "button" | "sidebar" | "tab" }) {
+  const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
+  return (
+    <>
+      {variant === "tab" ? (
+        <button
+          onClick={() => setOpen(true)}
+          aria-label="Bán hàng"
+          className="fab -mt-6 grid h-14 w-14 place-items-center rounded-full bg-gradient-to-br from-[#2c9a76] to-[#0e4d3a] text-3xl text-white shadow-lg ring-4 ring-bg"
+        >
+          +
+        </button>
+      ) : (
+        <button onClick={() => setOpen(true)} className={`btn ${variant === "sidebar" ? "btn-gold w-full" : "btn-jade"}`}>
+          <span className="text-xl leading-none">+</span> Bán hàng
+        </button>
+      )}
+      <Dialog open={open} onClose={close}>
+        <SaleForm onDone={close} />
+      </Dialog>
+    </>
+  );
+}
+
+function CollectForm({ sale, onDone }: { sale: Sale; onDone: () => void }) {
+  const [state, action, pending] = useActionState(collectPayment, undefined);
+  useEffect(() => {
+    if (state?.ok) onDone();
+  }, [state, onDone]);
+  const left = owed(sale.price, sale.paid);
+  return (
+    <form action={action} className="space-y-4 p-6">
+      <h2 className="font-serif text-3xl font-semibold">Thu tiền</h2>
+      <input type="hidden" name="id" value={sale.id} />
+      <div className="rounded-2xl border border-line bg-bg/60 p-3.5 text-sm">
+        <p className="font-medium">{sale.itemName}</p>
+        <p className="tnum mt-1 text-muted">
+          Giá bán {vnd(sale.price)} · đã thu {vnd(sale.paid)}
+        </p>
+        <p className="tnum mt-1 font-semibold text-[#a8483a]">Còn nợ {vnd(left)}</p>
+      </div>
+      <div>
+        <label className="label">Khách trả lần này (triệu đồng)</label>
+        <MoneyInput name="amount" defaultValue={left} placeholder="0" autoFocus />
+        <p className="mt-1 text-xs text-muted">Mặc định là số còn nợ. Nhập nhỏ hơn nếu khách trả thêm một phần.</p>
+      </div>
+      {state?.error && <p className="text-sm text-danger">{state.error}</p>}
+      <div className="flex gap-3 pt-1">
+        <button type="button" className="btn btn-ghost flex-1" onClick={onDone}>
+          Huỷ
+        </button>
+        <button className="btn btn-jade flex-[2]" disabled={pending}>
+          {pending ? "Đang lưu…" : "Xác nhận đã thu"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** Hộp thoại xác nhận xoá dùng chung (đơn hàng, chi phí) */
+export function ConfirmDelete({
+  open,
+  onClose,
+  title,
+  detail,
+  onConfirm,
+}: {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  detail?: string;
+  onConfirm: () => Promise<unknown>;
+}) {
+  const [pending, start] = useTransition();
+  return (
+    <Dialog open={open} onClose={onClose} small>
+      <div className="p-6 text-center">
+        <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-[#f6e3dc] text-[#a8483a]">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 002 2h6a2 2 0 002-2l1-12M9 7V4h6v3" />
+          </svg>
+        </span>
+        <h2 className="mt-4 font-serif text-2xl font-semibold">{title}</h2>
+        {detail && <p className="mt-1.5 break-words text-sm text-muted">{detail}</p>}
+        <p className="mt-1 text-xs text-muted">Thao tác này không thể hoàn tác.</p>
+        <div className="mt-5 flex gap-3">
+          <button type="button" className="btn btn-ghost flex-1" onClick={onClose} disabled={pending}>
+            Huỷ
+          </button>
+          <button
+            type="button"
+            autoFocus
+            disabled={pending}
+            onClick={() =>
+              start(async () => {
+                await onConfirm();
+                onClose();
+              })
+            }
+            className="btn flex-1 !bg-danger !bg-none text-white"
+          >
+            {pending ? "Đang xoá…" : "Xoá"}
+          </button>
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
+export function SaleRowActions({ sale }: { sale: Sale }) {
+  const [collecting, setCollecting] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const close = () => setOpen(false);
+  return (
+    <>
+      <div className="row-actions flex items-center justify-end gap-0.5">
+        {sale.paid < sale.price && (
+          <button type="button" onClick={() => setCollecting(true)} aria-label="Thu tiền" data-tip="Thu tiền" className="icon-btn tip !text-jade">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M3 7h16a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V7zM3 7l12-3v3M16 13.5h2" />
+            </svg>
+          </button>
+        )}
+        <button type="button" onClick={() => setOpen(true)} aria-label="Sửa đơn" data-tip="Sửa đơn" className="icon-btn tip">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M4 20h4L18.5 9.5a2.1 2.1 0 00-3-3L5 17v3zM14 7l3 3" />
+          </svg>
+        </button>
+        <button type="button" onClick={() => setConfirming(true)} aria-label="Xoá đơn" data-tip="Xoá đơn" className="icon-btn icon-btn-danger tip tip-danger">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 002 2h6a2 2 0 002-2l1-12M9 7V4h6v3" />
+          </svg>
+        </button>
+      </div>
+      <Dialog open={open} onClose={close}>
+        <SaleForm sale={sale} onDone={close} />
+      </Dialog>
+      <Dialog open={collecting} onClose={() => setCollecting(false)}>
+        <CollectForm sale={sale} onDone={() => setCollecting(false)} />
+      </Dialog>
+      <ConfirmDelete
+        open={confirming}
+        onClose={() => setConfirming(false)}
+        title="Xoá đơn này?"
+        detail={`${sale.itemName} · ${vnd(sale.price)}`}
+        onConfirm={() => deleteSale(sale.id)}
+      />
+    </>
+  );
+}

@@ -1,0 +1,113 @@
+import type { CSSProperties } from "react";
+import type { Sale } from "@/db/schema";
+import { CATEGORY_COLOR } from "@/lib/categories";
+import { owed } from "@/lib/debt";
+import { dayParts, fmtDate, num, short, vnd } from "@/lib/format";
+import { todayVN } from "@/lib/period";
+import { SaleRowActions } from "./sale-dialog";
+
+const COLS = "xl:grid-cols-[minmax(0,2.6fr)_minmax(120px,1fr)_minmax(110px,1fr)_minmax(130px,1.1fr)_96px]";
+
+/** Danh sách đơn gom theo ngày: mỗi ngày một thẻ, có tổng doanh thu / số đơn của ngày đó. */
+export function OrdersList({ rows, linked = {} }: { rows: Sale[]; linked?: Record<number, number> }) {
+  const today = todayVN();
+  const groups: { day: string; items: Sale[] }[] = [];
+  for (const s of rows) {
+    const g = groups[groups.length - 1];
+    if (g && g.day === s.soldAt) g.items.push(s);
+    else groups.push({ day: s.soldAt, items: [s] });
+  }
+
+  return (
+    <div className="space-y-4">
+      {/* Tiêu đề cột (desktop) */}
+      <div className={`hidden gap-3 px-5 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted xl:grid ${COLS}`}>
+        <span>Sản phẩm</span>
+        <span>Loại</span>
+        <span className="text-right">Giá bán</span>
+        <span className="text-right">Lợi nhuận</span>
+        <span />
+      </div>
+
+      {groups.map((g) => {
+        const rev = g.items.reduce((s, r) => s + r.price, 0);
+        return (
+          <section key={g.day} className="card no-lift overflow-hidden !border-line">
+            <header className="day-head flex items-center justify-between gap-3 border-b border-line px-5 py-3">
+              <h3 className="font-soft text-[17px] font-bold tracking-tight">{dayParts(g.day).dow}<span className="mx-2 font-semibold text-muted">·</span>{dayParts(g.day).date}</h3>
+              <p className="tnum text-sm text-muted">
+                {g.items.length} đơn · <b className="text-ink">{vnd(rev)}</b>
+              </p>
+            </header>
+            <ul className="divide-y divide-line/70">
+              {g.items.map((s) => {
+                const c = CATEGORY_COLOR[s.category] ?? CATEGORY_COLOR["Khác"];
+                const extra = linked[s.id] ?? 0;
+                const profit = s.price - s.cost - extra;
+                const margin = s.price ? Math.round((profit / s.price) * 100) : 0;
+                return (
+                  <li
+                    key={s.id}
+                    style={{ "--c": c } as CSSProperties}
+                    className={`order-row grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-3 xl:gap-y-0 xl:px-5 ${COLS}`}
+                  >
+                    {/* Sản phẩm */}
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className="order-avatar" aria-hidden>
+                        {s.itemName.trim()[0]?.toUpperCase()}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate font-medium leading-snug">{s.itemName}</p>
+                        <p className="truncate text-xs text-muted">
+                          <span className="xl:hidden">{s.category}</span>
+                          {s.customer && <span className="xl:hidden"> · </span>}
+                          {s.customer ? `Khách: ${s.customer}` : <span className="hidden xl:inline">Khách lẻ</span>}
+                          {s.note ? ` · ${s.note}` : ""}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Loại (desktop) */}
+                    <div className="hidden xl:block">
+                      <span className="cat-badge">{s.category}</span>
+                    </div>
+
+                    {/* Giá bán + lợi nhuận (mobile gộp một cột) */}
+                    <div className="text-right xl:col-start-3">
+                      <p className="tnum font-semibold">{vnd(s.price)}</p>
+                      {s.paid < s.price && (
+                        <p
+                          className={`tnum mt-0.5 inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                            s.dueAt && s.dueAt < today ? "bg-[#a8483a] text-white" : "bg-[#f6e3dc] text-[#a8483a]"
+                          }`}
+                        >
+                          {s.paid > 0 ? "Cọc " + short(s.paid) + " · " : ""}Nợ {short(owed(s.price, s.paid))}
+                          {s.dueAt ? ` · hẹn ${fmtDate(s.dueAt).slice(0, 5)}` : ""}
+                          {s.dueAt && s.dueAt < today ? " (quá hạn)" : ""}
+                        </p>
+                      )}
+                      <p className="tnum text-xs text-jade xl:hidden">+{vnd(profit)}</p>
+                    </div>
+
+                    {/* Lợi nhuận (desktop) */}
+                    <div className="hidden text-right xl:block">
+                      <p className="tnum font-medium text-jade">+{num(profit)} ₫</p>
+                      <p className="text-xs text-muted">
+                        Biên {margin}%{extra > 0 && <span className="tip cursor-help text-[#a8483a]" data-tip={`Đã trừ chi phí kèm ${num(extra)} ₫`}> · −{short(extra)}</span>}
+                      </p>
+                    </div>
+
+                    {/* Hành động */}
+                    <div className="col-span-2 flex justify-end xl:col-span-1">
+                      <SaleRowActions sale={s} />
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        );
+      })}
+    </div>
+  );
+}
