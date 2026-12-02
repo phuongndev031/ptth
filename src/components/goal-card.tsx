@@ -2,6 +2,8 @@
 import { useActionState, useEffect, useState } from "react";
 import { saveGoal } from "@/actions/settings";
 import { vnd } from "@/lib/format";
+import { CountUp } from "./count-up";
+import { ProgressBar } from "./progress-bar";
 import { Dialog, MoneyInput, SheetForm } from "./sale-dialog";
 
 function GoalForm({ goal, onDone }: { goal: number; onDone: () => void }) {
@@ -54,11 +56,11 @@ export function GoalCard({
         {goal > 0 ? (
           <div className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <p className="tnum text-[32px] font-bold leading-none">
-              {pct}
+              <CountUp value={pct} />
               <span className="ml-0.5 text-lg font-semibold text-gold">%</span>
             </p>
             <p className="tnum text-sm font-medium text-muted">
-              {vnd(revenue)} / {vnd(goal)}
+              <CountUp value={revenue} fmt="vnd" /> / {vnd(goal)}
             </p>
           </div>
         ) : (
@@ -69,12 +71,7 @@ export function GoalCard({
       {goal > 0 && (
         <>
           <div>
-            <div className="h-3 overflow-hidden rounded-full bg-jade-soft" role="progressbar" aria-valuenow={Math.min(pct, 100)} aria-valuemin={0} aria-valuemax={100}>
-              <div
-                className="h-full rounded-full bg-gradient-to-r from-[#2c9a76] via-[#1f7a5c] to-[#c8a85a] transition-[width] duration-700"
-                style={{ width: `${Math.min(100, pct)}%` }}
-              />
-            </div>
+            <ProgressBar pct={pct} label="Tiến độ mục tiêu tháng" />
             <div className="mt-2 flex justify-between text-xs text-muted">
               <span>Ngày {day}/{daysInMonth}</span>
               <span>{left > 0 ? `Còn ${left} ngày` : "Hôm nay là ngày cuối tháng"}</span>
@@ -86,12 +83,12 @@ export function GoalCard({
             <div className="grid grid-cols-2 gap-3">
               <div className="rounded-2xl border border-line bg-bg px-3.5 py-3">
                 <p className="text-xs text-muted">Cần thêm</p>
-                <p className="tnum mt-1 text-[15px] font-bold leading-tight sm:text-base">{vnd(remain)}</p>
-                {left > 0 && <p className="tnum mt-0.5 text-xs text-muted">≈ {vnd(perDay)}/ngày</p>}
+                <p className="tnum mt-1 text-[15px] font-bold leading-tight sm:text-base"><CountUp value={remain} fmt="vnd" /></p>
+                {left > 0 && <p className="tnum mt-0.5 text-xs text-muted">≈ <CountUp value={perDay} fmt="vnd" />/ngày</p>}
               </div>
               <div className="rounded-2xl border border-line bg-bg px-3.5 py-3">
                 <p className="text-xs text-muted">Dự kiến cuối tháng</p>
-                <p className={`tnum mt-1 text-[15px] font-bold leading-tight sm:text-base ${forecast >= goal ? "text-jade" : "text-rose"}`}>{vnd(forecast)}</p>
+                <p className={`tnum mt-1 text-[15px] font-bold leading-tight sm:text-base ${forecast >= goal ? "text-jade" : "text-rose"}`}><CountUp value={forecast} fmt="vnd" /></p>
                 <p className="mt-0.5 text-xs text-muted">theo nhịp hiện tại</p>
               </div>
             </div>

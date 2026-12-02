@@ -105,16 +105,6 @@ body {
     #1f7a5c;
   box-shadow: 0 14px 30px -14px rgb(14 77 58 / 0.7), inset 0 1px 0 rgb(255 255 255 / 0.25);
 }
-.jade-card::after {
-  content: "";
-  position: absolute;
-  inset: auto -30px -50px auto;
-  width: 160px;
-  height: 160px;
-  border-radius: 50%;
-  border: 1px solid rgb(255 255 255 / 0.18);
-  box-shadow: 0 0 0 18px rgb(255 255 255 / 0.04), 0 0 0 40px rgb(255 255 255 / 0.03);
-}
 
 .btn {
   display: inline-flex;
@@ -236,18 +226,6 @@ dialog.sheet[open] {
     #0a3226;
   border-right: 1px solid rgb(255 255 255 / 0.06);
   overflow: hidden;
-}
-.sidebar::before {
-  content: "";
-  position: absolute;
-  width: 360px;
-  height: 360px;
-  right: -190px;
-  bottom: 60px;
-  border-radius: 50%;
-  border: 1px solid rgb(255 255 255 / 0.07);
-  box-shadow: 0 0 0 28px rgb(255 255 255 / 0.02), 0 0 0 70px rgb(255 255 255 / 0.015);
-  pointer-events: none;
 }
 @media (min-width: 1024px) {
   .sidebar { display: flex; width: 280px; }
@@ -425,16 +403,11 @@ dialog.sheet[open] {
   transition: transform 0.9s var(--ease);
   pointer-events: none;
 }
-.jade-card::after { transition: transform 0.6s var(--ease), box-shadow 0.6s var(--ease); }
 .jade-card:hover {
   transform: translateY(-4px) scale(1.005);
   box-shadow: 0 26px 46px -18px rgb(14 77 58 / 0.85), inset 0 1px 0 rgb(255 255 255 / 0.3);
 }
 .jade-card:hover::before { transform: translateX(120%); }
-.jade-card:hover::after {
-  transform: scale(1.35);
-  box-shadow: 0 0 0 26px rgb(255 255 255 / 0.05), 0 0 0 60px rgb(255 255 255 / 0.035);
-}
 
 /* Button: quét ánh sáng + nhấc lên */
 .btn {
@@ -783,7 +756,6 @@ a, button, [role="button"], summary, label { touch-action: manipulation; -webkit
   .seg a { flex: 1 1 0; padding: 9px 2px; font-size: 12.5px; text-align: center; white-space: nowrap; }
   /* Nền ngọc phủ kín thẻ doanh thu */
   .jade-card, .jade-card:hover { background-size: auto, cover, auto; }
-  .jade-card::after { width: 120px; height: 120px; }
 }
 
 @media (pointer: coarse) {
@@ -1029,3 +1001,34 @@ html[data-theme="dark"] .user-pop { box-shadow: 0 24px 50px -16px rgb(0 0 0 / 0.
 .nav-link.user-row:hover svg { transform: none; }
 .nav-link.user-row[aria-expanded="true"] svg:last-child { transform: none; }
 .nav-link.user-row:hover .user-avatar { background: rgb(255 255 255 / 0.2); }
+
+/* ---------- Phản hồi khi đổi trang ---------- */
+.nav-progress {
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: 3px;
+  z-index: 200;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+.nav-progress[data-show="true"] { opacity: 1; }
+.nav-progress > div {
+  height: 100%;
+  border-radius: 0 3px 3px 0;
+  background: linear-gradient(90deg, #2c9a76, #c8a85a);
+  box-shadow: 0 0 10px rgb(200 168 90 / 0.7);
+  transition: width 0.25s ease-out;
+}
+.skeleton {
+  border-radius: 14px;
+  background: linear-gradient(100deg, var(--line) 30%, var(--surface) 50%, var(--line) 70%);
+  background-size: 220% 100%;
+  animation: skeleton 1.3s ease-in-out infinite;
+  opacity: 0.7;
+}
+@keyframes skeleton {
+  from { background-position: 120% 0; }
+  to { background-position: -120% 0; }
+}
+@media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }

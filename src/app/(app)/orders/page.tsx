@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CountUp } from "@/components/count-up";
 import { OrdersList } from "@/components/orders-list";
 import { PAGE_SIZE, Pagination, pageOf } from "@/components/pagination";
 import { PeriodFilter } from "@/components/period-filter";
@@ -93,19 +94,19 @@ export default async function Orders({ searchParams }: { searchParams: Promise<S
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:gap-4">
         <div className="card col-span-2 flex items-center justify-between p-4 sm:col-span-1 sm:block lg:p-5">
           <p className="stat-label">Số đơn</p>
-          <p className="tnum text-2xl font-bold sm:mt-1.5 lg:text-[28px]">{num(sum.count)}</p>
+          <p className="tnum text-2xl font-bold sm:mt-1.5 lg:text-[28px]"><CountUp value={sum.count} /></p>
         </div>
         <div className="card p-4 lg:p-5">
           <p className="stat-label">{debt ? "Giá trị đơn" : "Doanh thu"}</p>
           <p className="tnum mt-1.5 truncate text-xl font-bold sm:text-2xl lg:text-[28px]">
-            {num(sum.revenue)}
+            <CountUp value={sum.revenue} />
             <span className="ml-1 align-top text-xs font-semibold text-gold sm:text-sm">₫</span>
           </p>
         </div>
         <div className="card p-4 lg:p-5">
           <p className="stat-label">{debt ? "Còn phải thu" : "Lợi nhuận"}</p>
           <p className={`tnum mt-1.5 truncate text-xl font-bold sm:text-2xl lg:text-[28px] ${debt ? "text-rose" : "text-jade"}`}>
-            {num(debt ? sum.owed : sum.profit)}
+            <CountUp value={debt ? sum.owed : sum.profit} />
             <span className="ml-1 align-top text-xs font-semibold text-gold sm:text-sm">₫</span>
           </p>
         </div>

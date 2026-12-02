@@ -25,6 +25,7 @@ export function FitNumber({ className = "", min = 12, children }: { className?: 
     fit();
     const ro = new ResizeObserver(fit);
     ro.observe(p);
+    ro.observe(s); // số đang chạy (CountUp) đổi độ rộng liên tục
     return () => ro.disconnect();
   }, [children, min]);
 

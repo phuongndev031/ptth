@@ -1,5 +1,7 @@
 import { BatchRowActions, NewBatchButton } from "@/components/batch-dialog";
 import { ClickRow } from "@/components/click-row";
+import { CountUp } from "@/components/count-up";
+import { ProgressBar } from "@/components/progress-bar";
 import { PAGE_SIZE, Pagination, pageOf } from "@/components/pagination";
 import { fmtDate, num, short, vnd } from "@/lib/format";
 import { listBatches } from "@/lib/queries";
@@ -31,26 +33,26 @@ export default async function Batches({ searchParams }: { searchParams: Promise<
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
         <div className="card p-4 lg:p-5">
           <p className="stat-label">Số lô</p>
-          <p className="tnum mt-1.5 text-2xl font-bold lg:text-[28px]">{num(all.length)}</p>
+          <p className="tnum mt-1.5 text-2xl font-bold lg:text-[28px]"><CountUp value={all.length} /></p>
         </div>
         <div className="card p-4 lg:p-5">
           <p className="stat-label">Tổng tiền nhập</p>
           <p className="tnum mt-1.5 truncate text-xl font-bold sm:text-2xl lg:text-[28px]">
-            {short(totalCost)}
+            <CountUp value={totalCost} fmt="short" />
             <span className="ml-1 align-top text-xs font-semibold text-gold sm:text-sm">₫</span>
           </p>
         </div>
         <div className="card p-4 lg:p-5">
           <p className="stat-label">Vòng còn tồn</p>
           <p className="tnum mt-1.5 text-2xl font-bold lg:text-[28px]">
-            {num(left)}
+            <CountUp value={left} />
             <span className="ml-1 text-sm font-medium text-muted">/ {num(qty)}</span>
           </p>
         </div>
         <div className="card p-4 lg:p-5">
           <p className="stat-label">Vốn đang tồn</p>
           <p className="tnum mt-1.5 truncate text-xl font-bold text-jade sm:text-2xl lg:text-[28px]">
-            {short(stockValue)}
+            <CountUp value={stockValue} fmt="short" />
             <span className="ml-1 align-top text-xs font-semibold text-gold sm:text-sm">₫</span>
           </p>
         </div>
@@ -80,8 +82,8 @@ export default async function Batches({ searchParams }: { searchParams: Promise<
                     <p className="truncate text-xs text-muted">{[b.supplier, b.note].filter(Boolean).join(" · ")}</p>
                   )}
                   <div className="mt-2.5 flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-                    <div className="h-2 w-full flex-1 overflow-hidden rounded-full bg-jade-soft">
-                      <div className="h-full rounded-full bg-jade" style={{ width: `${pct}%` }} />
+                    <div className="w-full flex-1">
+                      <ProgressBar pct={pct} label={`Đã bán ${b.sold}/${b.quantity}`} />
                     </div>
                     <p className={`tnum shrink-0 text-xs font-medium ${out ? "text-rose" : low ? "text-gold" : "text-muted"}`}>
                       {out ? "Hết hàng" : low ? `Sắp hết · còn ${b.remaining}` : `Còn ${b.remaining}`} · đã bán {b.sold}/{b.quantity}

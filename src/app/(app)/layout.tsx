@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { NavProgress } from "@/components/nav-progress";
 import { BatchProvider } from "@/components/batch-context";
 import { DueBell } from "@/components/due-bell";
 import { JadeLogo } from "@/components/jade-logo";
@@ -12,6 +14,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const [due, batches] = await Promise.all([getDueAlerts(todayVN()).catch(() => []), batchOptions().catch(() => [])]);
   return (
     <BatchProvider options={batches}>
+      <Suspense fallback={null}>
+        <NavProgress />
+      </Suspense>
       <Sidebar />
       {/* Thanh trên cho mobile */}
       <header className="safe-top sticky top-0 z-10 border-b border-line bg-bg/85 backdrop-blur lg:hidden">

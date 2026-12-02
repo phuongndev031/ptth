@@ -1,6 +1,7 @@
 "use client";
 import { Area, AreaChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { short, vnd } from "@/lib/format";
+import { CountUp } from "./count-up";
 
 const PALETTE = ["var(--jade)", "var(--gold)", "#4fc3a1", "var(--jade-deep)", "#8fb8a6", "#a7a089"];
 
@@ -38,7 +39,7 @@ export function CategoryChart({ data }: { data: { name: string; value: number }[
       <div className="relative h-44 w-44 shrink-0">
         <div className="pointer-events-none absolute inset-0 grid place-items-center text-center">
           <div>
-            <p className="tnum text-lg font-bold leading-none">{short(total)}</p>
+            <p className="tnum text-lg font-bold leading-none"><CountUp value={total} fmt="short" /></p>
             <p className="mt-1 text-[10px] uppercase tracking-wider text-muted">Doanh thu</p>
           </div>
         </div>
@@ -58,8 +59,8 @@ export function CategoryChart({ data }: { data: { name: string; value: number }[
           <li key={d.name} className="legend-item flex items-center gap-2.5">
             <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: PALETTE[i % PALETTE.length] }} />
             <span className="min-w-0 flex-1 truncate">{d.name}</span>
-            <span className="tnum shrink-0 text-muted">{short(d.value)}</span>
-            <span className="tnum w-11 shrink-0 text-right font-semibold">{Math.round((d.value / total) * 100)}%</span>
+            <span className="tnum shrink-0 text-muted"><CountUp value={d.value} fmt="short" /></span>
+            <span className="tnum w-11 shrink-0 text-right font-semibold"><CountUp value={Math.round((d.value / total) * 100)} />%</span>
           </li>
         ))}
       </ul>

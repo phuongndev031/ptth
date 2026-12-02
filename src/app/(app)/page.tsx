@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CountUp } from "@/components/count-up";
 import { FitNumber } from "@/components/fit-number";
 import { ClickRow } from "@/components/click-row";
 import { SaleRowActions } from "@/components/sale-dialog";
@@ -54,11 +55,11 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           <p className="text-sm font-medium text-white/80">Doanh thu</p>
           <div>
             <FitNumber className="tnum text-[44px] font-bold leading-none tracking-tight md:text-6xl" min={24}>
-              {num(sum.revenue)}
+              <CountUp value={sum.revenue} />
               <span className="ml-2 align-top text-[0.5em] font-semibold text-[#ecd48a]">₫</span>
             </FitNumber>
             <p className="mt-3 text-sm text-white/75">
-              {num(sum.count)} đơn · trung bình {vnd(sum.avg)}/đơn
+              <CountUp value={sum.count} /> đơn · trung bình <CountUp value={sum.avg} fmt="vnd" />/đơn
             </p>
           </div>
         </div>
@@ -67,11 +68,11 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           <p className="stat-label">Lợi nhuận</p>
           <div>
             <FitNumber className="tnum mt-4 text-2xl font-bold tracking-tight text-jade md:text-[28px]">
-              {num(sum.profit)}
+              <CountUp value={sum.profit} />
               <span className="ml-1 align-top text-sm font-semibold text-gold">₫</span>
             </FitNumber>
             <p className="mt-2 min-h-10 text-xs leading-relaxed text-muted sm:min-h-0">
-              Ròng, biên <b className="text-gold">{margin}%</b>
+              Ròng, biên <b className="text-gold"><CountUp value={margin} />%</b>
             </p>
           </div>
         </div>
@@ -80,13 +81,13 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           <p className="stat-label">Tổng chi phí</p>
           <div>
             <FitNumber className="tnum mt-4 text-2xl font-bold tracking-tight md:text-[28px]">
-              {num(sum.cost + sum.expenses)}
+              <CountUp value={sum.cost + sum.expenses} />
               <span className="ml-1 align-top text-sm font-semibold text-gold">₫</span>
             </FitNumber>
             <p className="mt-2 min-h-10 text-xs leading-relaxed text-muted sm:min-h-0">
-              Giá vốn {short(sum.cost)} ·{" "}
+              Giá vốn <CountUp value={sum.cost} fmt="short" /> ·{" "}
               <Link href={`/expenses?p=${key}${key === "custom" ? `&from=${from}&to=${to}` : ""}`} className="font-medium text-jade hover:underline">
-                Chi phí khác {short(sum.expenses)}
+                Chi phí khác <CountUp value={sum.expenses} fmt="short" />
               </Link>
             </p>
           </div>
@@ -103,23 +104,23 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
               <span className="link-arrow text-sm font-medium text-jade">Xem →</span>
             </div>
             <FitNumber className={`tnum mt-3 text-[32px] font-bold leading-none tracking-tight ${debt.total > 0 ? "text-rose" : ""}`} min={20}>
-              {num(debt.total)}
+              <CountUp value={debt.total} />
               <span className="ml-1 align-top text-sm font-semibold text-gold">₫</span>
             </FitNumber>
             <p className="mt-2 text-sm text-muted">
-              {debt.count === 0 ? "Không có khoản nào chưa thu." : `${debt.count} đơn chưa thu đủ`}
+              {debt.count === 0 ? "Không có khoản nào chưa thu." : <><CountUp value={debt.count} /> đơn chưa thu đủ</>}
             </p>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="rounded-2xl border border-line bg-bg px-3.5 py-3">
               <p className="text-xs text-muted">Quá hạn</p>
-              <p className={`tnum mt-1 text-[15px] font-bold leading-tight sm:text-base ${debt.overdue > 0 ? "text-rose" : ""}`}>{short(debt.overdueTotal)}</p>
-              <p className="mt-0.5 text-xs text-muted">{debt.overdue} đơn</p>
+              <p className={`tnum mt-1 text-[15px] font-bold leading-tight sm:text-base ${debt.overdue > 0 ? "text-rose" : ""}`}><CountUp value={debt.overdueTotal} fmt="short" /></p>
+              <p className="mt-0.5 text-xs text-muted"><CountUp value={debt.overdue} /> đơn</p>
             </div>
             <div className="rounded-2xl border border-line bg-bg px-3.5 py-3">
               <p className="text-xs text-muted">Hạn 3 ngày tới</p>
-              <p className="tnum mt-1 text-[15px] font-bold leading-tight sm:text-base">{short(soonTotal)}</p>
-              <p className="mt-0.5 text-xs text-muted">{soon.length} đơn</p>
+              <p className="tnum mt-1 text-[15px] font-bold leading-tight sm:text-base"><CountUp value={soonTotal} fmt="short" /></p>
+              <p className="mt-0.5 text-xs text-muted"><CountUp value={soon.length} /> đơn</p>
             </div>
           </div>
         </Link>
@@ -136,19 +137,19 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div className="rounded-2xl border border-line bg-bg px-3.5 py-3">
               <p className="text-xs text-muted">Số đơn</p>
-              <p className="tnum mt-1 text-base font-bold">{num(cons.count)}</p>
+              <p className="tnum mt-1 text-base font-bold"><CountUp value={cons.count} /></p>
             </div>
             <div className="rounded-2xl border border-line bg-bg px-3.5 py-3">
               <p className="text-xs text-muted">Tổng tiền bán</p>
-              <p className="tnum mt-1 text-base font-bold">{short(cons.sold)}</p>
+              <p className="tnum mt-1 text-base font-bold"><CountUp value={cons.sold} fmt="short" /></p>
             </div>
             <div className="rounded-2xl border border-line bg-bg px-3.5 py-3">
               <p className="text-xs text-muted">Phải trả chủ shop</p>
-              <p className="tnum mt-1 text-base font-bold">{short(cons.payOwner)}</p>
+              <p className="tnum mt-1 text-base font-bold"><CountUp value={cons.payOwner} fmt="short" /></p>
             </div>
             <div className="rounded-2xl border border-line bg-bg px-3.5 py-3">
               <p className="text-xs text-muted">Phần của bạn</p>
-              <p className="tnum mt-1 text-base font-bold text-jade">{short(cons.share)}</p>
+              <p className="tnum mt-1 text-base font-bold text-jade"><CountUp value={cons.share} fmt="short" /></p>
             </div>
           </div>
         </Link>
