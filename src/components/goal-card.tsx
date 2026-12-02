@@ -44,24 +44,26 @@ export function GoalCard({
 
   return (
     <div className="card flex flex-col justify-between gap-4 p-5 lg:col-span-2 lg:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
+      <div>
+        <div className="flex items-center justify-between gap-3">
           <p className="stat-label">Mục tiêu tháng {month}</p>
-          {goal > 0 ? (
-            <p className="tnum mt-2 text-[28px] font-bold leading-none">
+          <button type="button" onClick={() => setOpen(true)} className={`btn ${goal ? "btn-ghost" : "btn-jade"} !h-9 shrink-0 whitespace-nowrap !px-3.5 text-sm`}>
+            {goal ? "Đổi mục tiêu" : "Đặt mục tiêu"}
+          </button>
+        </div>
+        {goal > 0 ? (
+          <div className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <p className="tnum text-[32px] font-bold leading-none">
               {pct}
               <span className="ml-0.5 text-lg font-semibold text-gold">%</span>
-              <span className="ml-3 text-sm font-medium text-muted">
-                {vnd(revenue)} / {vnd(goal)}
-              </span>
             </p>
-          ) : (
-            <p className="mt-2 text-sm text-muted">Đặt một con số để theo dõi tiến độ mỗi ngày.</p>
-          )}
-        </div>
-        <button type="button" onClick={() => setOpen(true)} className={`btn ${goal ? "btn-ghost" : "btn-jade"} !h-10 shrink-0 whitespace-nowrap !px-4 text-sm`}>
-          {goal ? "Đổi mục tiêu" : "Đặt mục tiêu"}
-        </button>
+            <p className="tnum text-sm font-medium text-muted">
+              {vnd(revenue)} / {vnd(goal)}
+            </p>
+          </div>
+        ) : (
+          <p className="mt-3 text-sm text-muted">Đặt một con số để theo dõi tiến độ mỗi ngày.</p>
+        )}
       </div>
 
       {goal > 0 && (
@@ -78,21 +80,22 @@ export function GoalCard({
               <span>{left > 0 ? `Còn ${left} ngày` : "Hôm nay là ngày cuối tháng"}</span>
             </div>
           </div>
-          <p className="text-sm text-muted">
-            {done ? (
-              <b className="text-jade">Đã vượt mục tiêu {vnd(revenue - goal)}.</b>
-            ) : (
-              <>
-                Cần thêm <b className="tnum text-ink">{vnd(remain)}</b>
-                {left > 0 && <> (khoảng <b className="tnum text-ink">{vnd(perDay)}</b>/ngày)</>}.
-              </>
-            )}{" "}
-            {!done && day > 0 && (
-              <>
-                Với nhịp hiện tại, cuối tháng dự kiến <b className={`tnum ${forecast >= goal ? "text-jade" : "text-rose"}`}>{vnd(forecast)}</b>.
-              </>
-            )}
-          </p>
+          {done ? (
+            <p className="rounded-2xl bg-jade-soft px-4 py-3 text-sm font-semibold text-jade">Đã vượt mục tiêu {vnd(revenue - goal)}.</p>
+          ) : (
+            <div className="grid grid-cols-2 gap-3">
+              <div className="rounded-2xl border border-line bg-bg px-3.5 py-3">
+                <p className="text-xs text-muted">Cần thêm</p>
+                <p className="tnum mt-1 text-[15px] font-bold leading-tight sm:text-base">{vnd(remain)}</p>
+                {left > 0 && <p className="tnum mt-0.5 text-xs text-muted">≈ {vnd(perDay)}/ngày</p>}
+              </div>
+              <div className="rounded-2xl border border-line bg-bg px-3.5 py-3">
+                <p className="text-xs text-muted">Dự kiến cuối tháng</p>
+                <p className={`tnum mt-1 text-[15px] font-bold leading-tight sm:text-base ${forecast >= goal ? "text-jade" : "text-rose"}`}>{vnd(forecast)}</p>
+                <p className="mt-0.5 text-xs text-muted">theo nhịp hiện tại</p>
+              </div>
+            </div>
+          )}
         </>
       )}
 

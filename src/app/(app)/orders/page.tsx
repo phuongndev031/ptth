@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { OrdersList } from "@/components/orders-list";
+import { PAGE_SIZE, Pagination, pageOf } from "@/components/pagination";
 import { PeriodFilter } from "@/components/period-filter";
 import { NewSaleButton } from "@/components/sale-dialog";
 import { ListFilter } from "@/components/list-filter";
@@ -10,8 +11,7 @@ import { expensesBySale, listSales, summarizeSales } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
 
-type SP = { p?: string; from?: string; to?: string; category?: string; q?: string; status?: string };
-const LIMIT = 300;
+type SP = { p?: string; from?: string; to?: string; category?: string; q?: string; status?: string; id?: string; page?: string; kind?: string };
 
 export default async function Orders({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
@@ -23,16 +23,31 @@ export default async function Orders({ searchParams }: { searchParams: Promise<S
   const to = debt ? "2999-12-31" : per.to;
   const category = CATEGORIES.find((c) => c === sp.category);
   const q = sp.q?.trim() || undefined;
-  const [rows, sum] = await Promise.all([
-    listSales({ from, to, category, q, debt, limit: LIMIT }),
-    summarizeSales({ from, to, category, q, debt }),
-  ]);
-  const linked = Object.fromEntries(await expensesBySale(rows.map((r) => r.id)));
-
-  const keep = (o: { category?: string; q?: string }) => {
+  // Từ chuông nhắc nợ: chỉ đúng một đơn (?id=…), bỏ qua nếu không phải số
+  const id = /^\d+$/.test(sp.id ?? "") ? Number(sp.id) : undefined;
+  const kind = sp.kind === "own" || sp.kind === "consigned" ? sp.kind : undefined;
+  const sum = await summarizeSales({ from, to, category, q, debt, id, kind });
+  const page = Math.min(pageOf(sp.page), Math.max(1, Math.ceil(sum.count / PAGE_SIZE)));
+  const rows = await listSales({ from, to, category, q, debt, id, kind, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE });
+  const pageHref = (p: number) => {
     const u = new URLSearchParams({ p: key });
     if (key === "custom") (u.set("from", per.from), u.set("to", per.to));
     if (debt) u.set("status", "debt");
+    if (kind) u.set("kind", kind);
+    if (category) u.set("category", category);
+    if (q) u.set("q", q);
+    if (id) u.set("id", String(id));
+    if (p > 1) u.set("page", String(p));
+    return `/orders?${u}`;
+  };
+  const linked = Object.fromEntries(await expensesBySale(rows.map((r) => r.id)));
+
+  const keep = (o: { category?: string; q?: string; kind?: string }) => {
+    const u = new URLSearchParams({ p: key });
+    if (key === "custom") (u.set("from", per.from), u.set("to", per.to));
+    if (debt) u.set("status", "debt");
+    const k = "kind" in o ? o.kind : kind; // mặc định giữ loại đơn đang chọn
+    if (k) u.set("kind", k);
     if (o.category) u.set("category", o.category);
     if (o.q) u.set("q", o.q);
     return `/orders?${u}`;
@@ -40,7 +55,13 @@ export default async function Orders({ searchParams }: { searchParams: Promise<S
   const exportQs = new URLSearchParams({ p: key, from: per.from, to: per.to });
   if (category) exportQs.set("category", category);
   if (q) exportQs.set("q", q);
-  const filtered = !!(q || category || debt);
+  if (kind) exportQs.set("kind", kind);
+  const filtered = !!(q || category || debt || id || kind);
+  const kindTabs = [
+    [undefined, "Tất cả"],
+    ["own", "Hàng của mình"],
+    ["consigned", "Bán hộ"],
+  ] as const;
 
   return (
     <div className="page-in space-y-5">
@@ -96,11 +117,11 @@ export default async function Orders({ searchParams }: { searchParams: Promise<S
           {debt ? (
             <p className="px-1 py-2 text-sm text-muted">Đang xem mọi đơn chưa thu đủ, không giới hạn theo kỳ.</p>
           ) : (
-            <PeriodFilter base="/orders" current={key} from={per.from} to={per.to} extra={{ category, q }} />
+            <PeriodFilter base="/orders" current={key} from={per.from} to={per.to} extra={{ category, q, kind }} />
           )}
           <ListFilter
             base="/orders"
-            params={{ p: key, from: key === "custom" ? per.from : undefined, to: key === "custom" ? per.to : undefined, status: debt ? "debt" : undefined }}
+            params={{ p: key, from: key === "custom" ? per.from : undefined, to: key === "custom" ? per.to : undefined, status: debt ? "debt" : undefined, kind }}
             q={q ?? ""}
             category={category ?? ""}
             placeholder="Tìm sản phẩm hoặc khách hàng…"
@@ -109,12 +130,36 @@ export default async function Orders({ searchParams }: { searchParams: Promise<S
           />
         </div>
 
+        <div className="flex flex-wrap gap-2">
+          {kindTabs.map(([k, label]) => (
+            <Link
+              key={label}
+              href={keep({ category, q, kind: k })}
+              className={`chip rounded-full border px-3.5 py-1.5 text-sm ${
+                kind === k ? "border-jade bg-jade text-white" : "border-line bg-bg text-ink hover:border-jade"
+              }`}
+            >
+              {label}
+            </Link>
+          ))}
+        </div>
+
         {filtered && (
           <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3 text-sm">
             <span className="text-muted">Đang lọc:</span>
+            {id && (
+              <Link href={keep({ category, q })} className="chip-x">
+                Đơn “{rows[0]?.itemName ?? `#${id}`}” <span aria-hidden>✕</span>
+              </Link>
+            )}
             {debt && (
               <Link href={keep({ category, q }).replace(/&?status=debt/, "")} className="chip-x">
                 Còn nợ <span aria-hidden>✕</span>
+              </Link>
+            )}
+            {kind && (
+              <Link href={keep({ category, q, kind: undefined })} className="chip-x">
+                {kind === "own" ? "Hàng của mình" : "Bán hộ"} <span aria-hidden>✕</span>
               </Link>
             )}
             {category && (
@@ -127,7 +172,7 @@ export default async function Orders({ searchParams }: { searchParams: Promise<S
                 “{q}” <span aria-hidden>✕</span>
               </Link>
             )}
-            <Link href={keep({}).replace(/&?status=debt/, "")} className="ml-auto text-jade hover:underline">
+            <Link href={keep({ kind: undefined }).replace(/&?status=debt/, "")} className="ml-auto text-jade hover:underline">
               Xoá tất cả
             </Link>
           </div>
@@ -151,16 +196,12 @@ export default async function Orders({ searchParams }: { searchParams: Promise<S
           <p className="mt-1 max-w-sm text-sm text-muted">
             {filtered ? "Thử đổi từ khoá, loại sản phẩm hoặc mở rộng khoảng thời gian." : "Ghi lại đơn bán đầu tiên để bắt đầu theo dõi doanh thu."}
           </p>
-          <div className="mt-5">{filtered ? <Link href={keep({}).replace(/&?status=debt/, "")} className="btn btn-ghost">Xoá bộ lọc</Link> : <NewSaleButton />}</div>
+          <div className="mt-5">{filtered ? <Link href={keep({ kind: undefined }).replace(/&?status=debt/, "")} className="btn btn-ghost">Xoá bộ lọc</Link> : <NewSaleButton />}</div>
         </div>
       ) : (
         <>
           <OrdersList rows={rows} linked={linked} />
-          {sum.count > LIMIT && (
-            <p className="text-center text-sm text-muted">
-              Đang hiện {LIMIT} đơn mới nhất trong tổng {num(sum.count)} đơn. Thu hẹp khoảng thời gian để xem các đơn còn lại.
-            </p>
-          )}
+          <Pagination page={page} total={sum.count} href={pageHref} unit="đơn" />
           <p className="sr-only">Tổng doanh thu {vnd(sum.revenue)}</p>
         </>
       )}

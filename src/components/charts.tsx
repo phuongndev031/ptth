@@ -34,8 +34,8 @@ export function CategoryChart({ data }: { data: { name: string; value: number }[
   const total = data.reduce((s, d) => s + d.value, 0);
   if (!total) return <p className="py-10 text-center text-sm text-muted">Chưa có dữ liệu</p>;
   return (
-    <div className="flex flex-col items-center gap-4 sm:flex-row">
-      <div className="relative h-40 w-40 shrink-0 sm:h-44 sm:w-44">
+    <div className="flex flex-col items-center gap-5 sm:flex-row sm:gap-8 lg:flex-col lg:gap-5">
+      <div className="relative h-44 w-44 shrink-0">
         <div className="pointer-events-none absolute inset-0 grid place-items-center text-center">
           <div>
             <p className="tnum text-lg font-bold leading-none">{short(total)}</p>
@@ -53,12 +53,13 @@ export function CategoryChart({ data }: { data: { name: string; value: number }[
           </PieChart>
         </ResponsiveContainer>
       </div>
-      <ul className="w-full space-y-2 text-sm">
+      <ul className="w-full min-w-0 flex-1 space-y-2.5 text-sm">
         {data.map((d, i) => (
-          <li key={d.name} className="legend-item flex items-center gap-2">
-            <span className="h-2.5 w-2.5 rounded-full" style={{ background: PALETTE[i % PALETTE.length] }} />
-            <span className="flex-1">{d.name}</span>
-            <span className="tnum text-muted">{Math.round((d.value / total) * 100)}%</span>
+          <li key={d.name} className="legend-item flex items-center gap-2.5">
+            <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: PALETTE[i % PALETTE.length] }} />
+            <span className="min-w-0 flex-1 truncate">{d.name}</span>
+            <span className="tnum shrink-0 text-muted">{short(d.value)}</span>
+            <span className="tnum w-11 shrink-0 text-right font-semibold">{Math.round((d.value / total) * 100)}%</span>
           </li>
         ))}
       </ul>

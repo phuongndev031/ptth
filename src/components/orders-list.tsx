@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { ClickRow } from "./click-row";
 import type { Sale } from "@/db/schema";
 import { CATEGORY_COLOR } from "@/lib/categories";
 import { owed } from "@/lib/debt";
@@ -7,6 +8,17 @@ import { todayVN } from "@/lib/period";
 import { SaleRowActions } from "./sale-dialog";
 
 const COLS = "xl:grid-cols-[minmax(0,2.6fr)_minmax(120px,1fr)_minmax(110px,1fr)_minmax(130px,1.1fr)_96px]";
+
+function DebtBadge({ s, today, className }: { s: Sale; today: string; className: string }) {
+  const late = !!s.dueAt && s.dueAt < today;
+  return (
+    <p className={`tnum rounded-full px-2 py-0.5 text-[11px] font-semibold ${late ? "bg-rose text-white" : "bg-rose-soft text-rose"} ${className}`}>
+      {s.paid > 0 ? "Cọc " + short(s.paid) + " · " : ""}Nợ {short(owed(s.price, s.paid))}
+      {s.dueAt ? ` · hẹn ${fmtDate(s.dueAt).slice(0, 5)}` : ""}
+      {late ? " (quá hạn)" : ""}
+    </p>
+  );
+}
 
 /** Danh sách đơn gom theo ngày: mỗi ngày một thẻ, có tổng doanh thu / số đơn của ngày đó. */
 export function OrdersList({ rows, linked = {} }: { rows: Sale[]; linked?: Record<number, number> }) {
@@ -30,12 +42,12 @@ export function OrdersList({ rows, linked = {} }: { rows: Sale[]; linked?: Recor
       </div>
 
       {groups.map((g) => {
-        const rev = g.items.reduce((s, r) => s + r.price, 0);
+        const rev = g.items.reduce((s, r) => s + (r.consigned ? r.price - r.cost : r.price), 0);
         return (
           <section key={g.day} className="card no-lift overflow-hidden !border-line">
-            <header className="day-head flex items-center justify-between gap-3 border-b border-line px-5 py-3">
-              <h3 className="font-soft text-[17px] font-bold tracking-tight">{dayParts(g.day).dow}<span className="mx-2 font-semibold text-muted">·</span>{dayParts(g.day).date}</h3>
-              <p className="tnum text-sm text-muted">
+            <header className="day-head flex items-center justify-between gap-2 border-b border-line px-4 py-3 sm:gap-3 sm:px-5">
+              <h3 className="font-soft whitespace-nowrap text-[15px] font-bold tracking-tight sm:text-[17px]">{dayParts(g.day).dow}<span className="mx-1.5 font-semibold text-muted sm:mx-2">·</span>{dayParts(g.day).date}</h3>
+              <p className="tnum whitespace-nowrap text-xs text-muted sm:text-sm">
                 {g.items.length} đơn · <b className="text-ink">{vnd(rev)}</b>
               </p>
             </header>
@@ -44,10 +56,11 @@ export function OrdersList({ rows, linked = {} }: { rows: Sale[]; linked?: Recor
                 const c = CATEGORY_COLOR[s.category] ?? CATEGORY_COLOR["Khác"];
                 const extra = linked[s.id] ?? 0;
                 const profit = s.price - s.cost - extra;
-                const margin = s.price ? Math.round((profit / s.price) * 100) : 0;
+                const base = s.consigned ? s.price - s.cost : s.price;
+                const margin = base > 0 ? Math.round((profit / base) * 100) : 0;
                 return (
-                  <li
-                    key={s.id}
+                  <ClickRow
+key={s.id}
                     style={{ "--c": c } as CSSProperties}
                     className={`order-row grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-3 xl:gap-y-0 xl:px-5 ${COLS}`}
                   >
@@ -57,7 +70,14 @@ export function OrdersList({ rows, linked = {} }: { rows: Sale[]; linked?: Recor
                         {s.itemName.trim()[0]?.toUpperCase()}
                       </span>
                       <div className="min-w-0">
-                        <p className="truncate font-medium leading-snug">{s.itemName}</p>
+                        <p className="truncate font-medium leading-snug">
+                          {s.consigned && (
+                            <span className="mr-1.5 rounded-full bg-gold/15 px-2 py-0.5 align-middle text-[11px] font-semibold text-gold">
+                              Bán hộ{s.ownerName ? ` · ${s.ownerName}` : ""}
+                            </span>
+                          )}
+                          {s.itemName}
+                        </p>
                         <p className="truncate text-xs text-muted">
                           <span className="xl:hidden">{s.category}</span>
                           {s.customer && <span className="xl:hidden"> · </span>}
@@ -75,19 +95,16 @@ export function OrdersList({ rows, linked = {} }: { rows: Sale[]; linked?: Recor
                     {/* Giá bán + lợi nhuận (mobile gộp một cột) */}
                     <div className="text-right xl:col-start-3">
                       <p className="tnum font-semibold">{vnd(s.price)}</p>
-                      {s.paid < s.price && (
-                        <p
-                          className={`tnum mt-0.5 inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                            s.dueAt && s.dueAt < today ? "bg-rose text-white" : "bg-rose-soft text-rose"
-                          }`}
-                        >
-                          {s.paid > 0 ? "Cọc " + short(s.paid) + " · " : ""}Nợ {short(owed(s.price, s.paid))}
-                          {s.dueAt ? ` · hẹn ${fmtDate(s.dueAt).slice(0, 5)}` : ""}
-                          {s.dueAt && s.dueAt < today ? " (quá hạn)" : ""}
-                        </p>
-                      )}
+                      {s.consigned && <p className="tnum text-[11px] text-muted">Trả chủ shop {short(s.cost)}</p>}
+                      {s.paid < s.price && <DebtBadge s={s} today={today} className="mt-0.5 hidden xl:inline-block" />}
                       <p className="tnum text-xs text-jade xl:hidden">+{vnd(profit)}</p>
                     </div>
+                    {/* Điện thoại: nhãn nợ xuống dòng riêng để không chiếm chỗ của tên sản phẩm */}
+                    {s.paid < s.price && (
+                      <div className="col-span-2 xl:hidden">
+                        <DebtBadge s={s} today={today} className="inline-block" />
+                      </div>
+                    )}
 
                     {/* Lợi nhuận (desktop) */}
                     <div className="hidden text-right xl:block">
@@ -98,10 +115,10 @@ export function OrdersList({ rows, linked = {} }: { rows: Sale[]; linked?: Recor
                     </div>
 
                     {/* Hành động */}
-                    <div className="col-span-2 flex justify-end xl:col-span-1">
+                    <div className="col-span-2 flex justify-start xl:col-span-1 xl:justify-end">
                       <SaleRowActions sale={s} />
                     </div>
-                  </li>
+                  </ClickRow>
                 );
               })}
             </ul>

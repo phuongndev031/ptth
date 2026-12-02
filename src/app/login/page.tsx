@@ -12,7 +12,6 @@ export default function LoginPage() {
           <JadeLogo size={64} />
         </div>
         <h1 className="font-script text-4xl font-bold leading-tight">Phỉ Thúy Thiên Hường</h1>
-        <p className="mt-1 text-sm text-muted">Quản lý doanh thu cửa hàng</p>
         <div className="mx-auto my-6 h-px w-16 bg-gold/60" />
         <input
           className="field text-center"

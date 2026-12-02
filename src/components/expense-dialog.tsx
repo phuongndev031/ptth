@@ -94,8 +94,8 @@ export function ExpenseRowActions({ expense, sales }: { expense: Expense; sales:
   const close = () => setOpen(false);
   return (
     <>
-      <div className="row-actions flex items-center justify-end gap-0.5">
-        <button type="button" onClick={() => setOpen(true)} aria-label="Sửa chi phí" data-tip="Sửa chi phí" className="icon-btn tip">
+      <div className="row-actions flex items-center justify-start gap-0.5 xl:justify-end">
+        <button type="button" onClick={() => setOpen(true)} data-edit aria-label="Sửa chi phí" data-tip="Sửa chi phí" className="icon-btn tip">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
             <path d="M4 20h4L18.5 9.5a2.1 2.1 0 00-3-3L5 17v3zM14 7l3 3" />
           </svg>

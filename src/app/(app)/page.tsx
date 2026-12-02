@@ -1,36 +1,43 @@
 import Link from "next/link";
+import { FitNumber } from "@/components/fit-number";
+import { ClickRow } from "@/components/click-row";
+import { SaleRowActions } from "@/components/sale-dialog";
 import { GoalCard } from "@/components/goal-card";
 import { CategoryChart, RevenueChart } from "@/components/charts";
 import { PeriodFilter } from "@/components/period-filter";
 import { fmtDate, num, short, vnd } from "@/lib/format";
 import { resolvePeriod, todayVN } from "@/lib/period";
-import { expensesBySale, getByCategory, getDebt, getGoal, getSeries, getSummary, listSales, revenueBetween } from "@/lib/queries";
+import { expensesBySale, getByCategory, getConsigned, getDebt, getDueAlerts, getGoal, getSeries, getSummary, listSales, revenueBetween } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
 
 export default async function Dashboard({ searchParams }: { searchParams: Promise<{ p?: string; from?: string; to?: string }> }) {
   const sp = await searchParams;
   const { key, from, to, days } = resolvePeriod(sp);
-  const [sum, series, cats, recent] = await Promise.all([
+  const [sum, series, cats, recent, cons] = await Promise.all([
     getSummary(from, to),
     getSeries(from, to, days),
     getByCategory(from, to),
     listSales({ from, to, limit: 6 }),
+    getConsigned(from, to),
   ]);
   const linked = await expensesBySale(recent.map((r) => r.id));
   const today = todayVN();
   const dayOfMonth = +today.slice(8);
   const daysInMonth = new Date(+today.slice(0, 4), +today.slice(5, 7), 0).getDate();
-  const [debt, goal, monthRev] = await Promise.all([
+  const [debt, goal, monthRev, alerts] = await Promise.all([
     getDebt(today),
     getGoal(),
     revenueBetween(today.slice(0, 8) + "01", today),
+    getDueAlerts(today),
   ]);
+  const soon = alerts.filter((a) => a.days >= 0);
+  const soonTotal = soon.reduce((s, a) => s + a.owed, 0);
   const margin = sum.revenue ? Math.round((sum.profit / sum.revenue) * 100) : 0;
 
   return (
     <div className="page-in space-y-6 lg:space-y-7">
-      <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+      <header className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
         <div>
           <p className="eyebrow">Tổng quan</p>
           <h1 className="font-script text-4xl font-bold leading-tight md:text-5xl">Doanh thu cửa hàng</h1>
@@ -42,14 +49,14 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       </header>
 
       {/* KPI */}
-      <section className="grid grid-cols-2 gap-4 lg:grid-cols-4 lg:gap-5">
+      <section className="grid grid-cols-2 gap-4 xl:grid-cols-4 lg:gap-5">
         <div className="jade-card col-span-2 flex min-h-44 flex-col justify-between p-6 lg:p-7">
           <p className="text-sm font-medium text-white/80">Doanh thu</p>
           <div>
-            <p className="tnum text-[44px] font-bold leading-none tracking-tight md:text-6xl">
+            <FitNumber className="tnum text-[44px] font-bold leading-none tracking-tight md:text-6xl" min={24}>
               {num(sum.revenue)}
-              <span className="ml-2 align-top text-xl font-semibold text-[#ecd48a] md:text-2xl">₫</span>
-            </p>
+              <span className="ml-2 align-top text-[0.5em] font-semibold text-[#ecd48a]">₫</span>
+            </FitNumber>
             <p className="mt-3 text-sm text-white/75">
               {num(sum.count)} đơn · trung bình {vnd(sum.avg)}/đơn
             </p>
@@ -59,11 +66,11 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <div className="card flex flex-col justify-between p-5 lg:p-6">
           <p className="stat-label">Lợi nhuận</p>
           <div>
-            <p className="tnum mt-4 text-2xl font-bold tracking-tight text-jade md:text-[28px]">
+            <FitNumber className="tnum mt-4 text-2xl font-bold tracking-tight text-jade md:text-[28px]">
               {num(sum.profit)}
               <span className="ml-1 align-top text-sm font-semibold text-gold">₫</span>
-            </p>
-            <p className="mt-2 text-xs text-muted">
+            </FitNumber>
+            <p className="mt-2 min-h-10 text-xs leading-relaxed text-muted sm:min-h-0">
               Ròng, biên <b className="text-gold">{margin}%</b>
             </p>
           </div>
@@ -72,11 +79,11 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <div className="card flex flex-col justify-between p-5 lg:p-6">
           <p className="stat-label">Tổng chi phí</p>
           <div>
-            <p className="tnum mt-4 text-2xl font-bold tracking-tight md:text-[28px]">
+            <FitNumber className="tnum mt-4 text-2xl font-bold tracking-tight md:text-[28px]">
               {num(sum.cost + sum.expenses)}
               <span className="ml-1 align-top text-sm font-semibold text-gold">₫</span>
-            </p>
-            <p className="mt-2 text-xs leading-relaxed text-muted">
+            </FitNumber>
+            <p className="mt-2 min-h-10 text-xs leading-relaxed text-muted sm:min-h-0">
               Giá vốn {short(sum.cost)} ·{" "}
               <Link href={`/expenses?p=${key}${key === "custom" ? `&from=${from}&to=${to}` : ""}`} className="font-medium text-jade hover:underline">
                 Chi phí khác {short(sum.expenses)}
@@ -87,37 +94,69 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       </section>
 
       {/* Mục tiêu tháng + công nợ */}
-      <section className="grid gap-5 lg:grid-cols-3">
+      <section className="grid gap-5 xl:grid-cols-3">
         <GoalCard goal={goal} revenue={monthRev} day={dayOfMonth} daysInMonth={daysInMonth} month={+today.slice(5, 7)} />
-        <Link href="/orders?status=debt" className="card group flex flex-col justify-between p-5 lg:p-6">
-          <p className="stat-label">Khách còn nợ</p>
+        <Link href="/orders?status=debt" className="card group flex flex-col justify-between gap-4 p-5 lg:p-6">
           <div>
-            <p className={`tnum mt-4 text-2xl font-bold tracking-tight md:text-[28px] ${debt.total > 0 ? "text-rose" : ""}`}>
+            <div className="flex items-center justify-between gap-3">
+              <p className="stat-label">Khách còn nợ</p>
+              <span className="link-arrow text-sm font-medium text-jade">Xem →</span>
+            </div>
+            <FitNumber className={`tnum mt-3 text-[32px] font-bold leading-none tracking-tight ${debt.total > 0 ? "text-rose" : ""}`} min={20}>
               {num(debt.total)}
               <span className="ml-1 align-top text-sm font-semibold text-gold">₫</span>
+            </FitNumber>
+            <p className="mt-2 text-sm text-muted">
+              {debt.count === 0 ? "Không có khoản nào chưa thu." : `${debt.count} đơn chưa thu đủ`}
             </p>
-            <p className="mt-2 text-xs leading-relaxed text-muted">
-              {debt.count === 0 ? (
-                "Không có khoản nào chưa thu."
-              ) : (
-                <>
-                  {debt.count} đơn chưa thu đủ
-                  {debt.overdue > 0 && (
-                    <>
-                      {" "}· <b className="text-rose">{debt.overdue} quá hạn ({short(debt.overdueTotal)})</b>
-                    </>
-                  )}
-                  <span className="ml-1 text-jade transition-transform group-hover:translate-x-1 inline-block">→</span>
-                </>
-              )}
-            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="rounded-2xl border border-line bg-bg px-3.5 py-3">
+              <p className="text-xs text-muted">Quá hạn</p>
+              <p className={`tnum mt-1 text-[15px] font-bold leading-tight sm:text-base ${debt.overdue > 0 ? "text-rose" : ""}`}>{short(debt.overdueTotal)}</p>
+              <p className="mt-0.5 text-xs text-muted">{debt.overdue} đơn</p>
+            </div>
+            <div className="rounded-2xl border border-line bg-bg px-3.5 py-3">
+              <p className="text-xs text-muted">Hạn 3 ngày tới</p>
+              <p className="tnum mt-1 text-[15px] font-bold leading-tight sm:text-base">{short(soonTotal)}</p>
+              <p className="mt-0.5 text-xs text-muted">{soon.length} đơn</p>
+            </div>
           </div>
         </Link>
       </section>
 
+      {/* Bán hộ (tách riêng) */}
+      {cons.count > 0 && (
+        <Link href={`/orders?kind=consigned&p=${key}${key === "custom" ? `&from=${from}&to=${to}` : ""}`} className="card group block p-5 lg:p-6">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="font-serif text-2xl font-semibold">Bán hộ</h2>
+            <span className="link-arrow text-sm font-medium text-jade">Xem đơn →</span>
+          </div>
+          <p className="mt-1 text-xs text-muted">Doanh thu &amp; lợi nhuận ở trên chỉ cộng phần chênh của các đơn này.</p>
+          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="rounded-2xl border border-line bg-bg px-3.5 py-3">
+              <p className="text-xs text-muted">Số đơn</p>
+              <p className="tnum mt-1 text-base font-bold">{num(cons.count)}</p>
+            </div>
+            <div className="rounded-2xl border border-line bg-bg px-3.5 py-3">
+              <p className="text-xs text-muted">Tổng tiền bán</p>
+              <p className="tnum mt-1 text-base font-bold">{short(cons.sold)}</p>
+            </div>
+            <div className="rounded-2xl border border-line bg-bg px-3.5 py-3">
+              <p className="text-xs text-muted">Phải trả chủ shop</p>
+              <p className="tnum mt-1 text-base font-bold">{short(cons.payOwner)}</p>
+            </div>
+            <div className="rounded-2xl border border-line bg-bg px-3.5 py-3">
+              <p className="text-xs text-muted">Phần của bạn</p>
+              <p className="tnum mt-1 text-base font-bold text-jade">{short(cons.share)}</p>
+            </div>
+          </div>
+        </Link>
+      )}
+
       {/* Chart + category */}
-      <section className="grid gap-5 lg:grid-cols-3">
-        <div className="card p-5 lg:col-span-2 lg:p-6">
+      <section className="grid gap-5 xl:grid-cols-3">
+        <div className="card p-5 xl:col-span-2 lg:p-6">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-serif text-2xl font-semibold">Diễn biến doanh thu</h2>
             <div className="flex gap-4 text-xs text-muted">
@@ -148,7 +187,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         ) : (
           <ul className="divide-y divide-line">
             {recent.map((s) => (
-              <li key={s.id} className="hover-row flex items-center gap-4 py-3.5">
+              <ClickRow key={s.id} className="hover-row flex items-center gap-4 py-3.5">
                 <div className="avatar hidden h-10 w-10 shrink-0 place-items-center rounded-full bg-jade-soft text-sm font-semibold text-jade sm:grid">
                   {s.category[0]}
                 </div>
@@ -163,7 +202,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                   <p className="tnum font-semibold">{vnd(s.price)}</p>
                   <p className="tnum text-xs text-jade">+{vnd(s.price - s.cost - (linked.get(s.id) ?? 0))}</p>
                 </div>
-              </li>
+                <SaleRowActions sale={s} hideButtons />
+              </ClickRow>
             ))}
           </ul>
         )}

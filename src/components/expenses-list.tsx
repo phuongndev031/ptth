@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { ClickRow } from "./click-row";
 import type { ExpenseRow } from "@/db/schema";
 import { EXPENSE_COLOR } from "@/lib/categories";
 import { dayParts, vnd } from "@/lib/format";
@@ -25,16 +26,16 @@ export function ExpensesList({ rows, sales }: { rows: ExpenseRow[]; sales: SaleO
 
       {groups.map((g) => (
         <section key={g.day} className="card no-lift overflow-hidden !border-line">
-          <header className="day-head flex items-center justify-between gap-3 border-b border-line px-5 py-3">
-            <h3 className="font-soft text-[17px] font-bold tracking-tight">{dayParts(g.day).dow}<span className="mx-2 font-semibold text-muted">·</span>{dayParts(g.day).date}</h3>
-            <p className="tnum text-sm text-muted">
+          <header className="day-head flex items-center justify-between gap-2 border-b border-line px-4 py-3 sm:gap-3 sm:px-5">
+            <h3 className="font-soft whitespace-nowrap text-[15px] font-bold tracking-tight sm:text-[17px]">{dayParts(g.day).dow}<span className="mx-1.5 font-semibold text-muted sm:mx-2">·</span>{dayParts(g.day).date}</h3>
+            <p className="tnum whitespace-nowrap text-xs text-muted sm:text-sm">
               {g.items.length} khoản · <b className="text-ink">{vnd(g.items.reduce((s, r) => s + r.amount, 0))}</b>
             </p>
           </header>
           <ul className="divide-y divide-line/70">
             {g.items.map((e) => (
-              <li
-                key={e.id}
+              <ClickRow
+key={e.id}
                 style={{ "--c": EXPENSE_COLOR[e.kind] ?? EXPENSE_COLOR["Khác"] } as CSSProperties}
                 className={`order-row grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-3 xl:gap-y-0 xl:px-5 ${COLS}`}
               >
@@ -59,11 +60,11 @@ export function ExpensesList({ rows, sales }: { rows: ExpenseRow[]; sales: SaleO
                 <div className="text-right xl:col-start-3">
                   <p className="tnum font-semibold text-rose">−{vnd(e.amount)}</p>
                 </div>
-                <div className="col-span-2 flex justify-end xl:col-span-1">
+                <div className="col-span-2 flex justify-start xl:col-span-1 xl:justify-end">
                   <ExpenseRowActions expense={e} sales={sales} />
                 </div>
-              </li>
-            ))}
+              </ClickRow>
+))}
           </ul>
         </section>
       ))}

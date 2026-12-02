@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ExpensesList } from "@/components/expenses-list";
 import { NewExpenseButton } from "@/components/expense-dialog";
+import { PAGE_SIZE, Pagination, pageOf } from "@/components/pagination";
 import { PeriodFilter } from "@/components/period-filter";
 import { ListFilter } from "@/components/list-filter";
 import { EXPENSE_KINDS } from "@/lib/categories";
@@ -10,20 +11,28 @@ import { getSummary, listExpenses, recentSaleOptions, summarizeExpenses } from "
 
 export const dynamic = "force-dynamic";
 
-type SP = { p?: string; from?: string; to?: string; kind?: string; q?: string };
-const LIMIT = 300;
+type SP = { p?: string; from?: string; to?: string; kind?: string; q?: string; page?: string };
 
 export default async function Expenses({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
   const { key, from, to } = resolvePeriod(sp);
   const kind = EXPENSE_KINDS.find((k) => k === sp.kind);
   const q = sp.q?.trim() || undefined;
-  const [rows, sum, period, saleOpts] = await Promise.all([
-    listExpenses({ from, to, kind, q, limit: LIMIT }),
+  const [sum, period, saleOpts] = await Promise.all([
     summarizeExpenses({ from, to, kind, q }),
     getSummary(from, to),
     recentSaleOptions(),
   ]);
+  const page = Math.min(pageOf(sp.page), Math.max(1, Math.ceil(sum.count / PAGE_SIZE)));
+  const rows = await listExpenses({ from, to, kind, q, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE });
+  const pageHref = (p: number) => {
+    const u = new URLSearchParams({ p: key });
+    if (key === "custom") (u.set("from", from), u.set("to", to));
+    if (kind) u.set("kind", kind);
+    if (q) u.set("q", q);
+    if (p > 1) u.set("page", String(p));
+    return `/expenses?${u}`;
+  };
   const pct = period.revenue ? Math.round((sum.total / period.revenue) * 1000) / 10 : 0;
 
   const keep = (o: { kind?: string; q?: string }) => {
@@ -126,11 +135,7 @@ export default async function Expenses({ searchParams }: { searchParams: Promise
       ) : (
         <>
           <ExpensesList rows={rows} sales={saleOpts} />
-          {sum.count > LIMIT && (
-            <p className="text-center text-sm text-muted">
-              Đang hiện {LIMIT} khoản mới nhất trong tổng {num(sum.count)}. Thu hẹp khoảng thời gian để xem các khoản còn lại.
-            </p>
-          )}
+          <Pagination page={page} total={sum.count} href={pageHref} unit="khoản" />
         </>
       )}
     </div>

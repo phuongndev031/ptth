@@ -1,9 +1,9 @@
 "use server";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/db";
-import { sales } from "@/db/schema";
+import { batches, sales } from "@/db/schema";
 import { CATEGORIES } from "@/lib/categories";
 
 const money = z.preprocess(
@@ -21,6 +21,8 @@ const schema = z.object({
   paid: money,
   dueAt: z.string().trim().optional(),
   customer: z.string().trim().max(200).optional(),
+  consigned: z.preprocess((v) => v === "1", z.boolean()),
+  ownerName: z.string().trim().max(200).optional(),
   note: z.string().trim().max(1000).optional(),
 });
 
@@ -40,14 +42,37 @@ export async function saveSale(_: FormState, fd: FormData): Promise<FormState> {
   }
   if (dueAt && !isoDate.test(dueAt)) return { error: "Ngày hẹn thu không hợp lệ" };
 
+  // Lô hàng: bắt buộc chọn ("none" = không thuộc lô)
+  const rawBatch = String(fd.get("batchId") ?? "");
+  const id = Number(fd.get("id"));
+  let batchId: number | null = null;
+  // Đơn bán hộ là hàng của chủ shop, không thuộc lô nhập của mình
+  if (!d.consigned && !rawBatch) return { error: "Chọn lô hàng (hoặc “Không thuộc lô”)" };
+  if (!d.consigned && rawBatch !== "none") {
+    batchId = Number(rawBatch);
+    if (!Number.isInteger(batchId) || batchId <= 0) return { error: "Lô hàng không hợp lệ" };
+    const [b] = await db()
+      .select({ quantity: batches.quantity })
+      .from(batches)
+      .where(and(eq(batches.id, batchId), isNull(batches.deletedAt)));
+    if (!b) return { error: "Lô hàng không tồn tại" };
+    // số vòng đã bán từ lô, không tính chính đơn đang sửa
+    const [{ sold }] = await db()
+      .select({ sold: sql<number>`count(*)::int` })
+      .from(sales)
+      .where(and(eq(sales.batchId, batchId), isNull(sales.deletedAt), id ? ne(sales.id, id) : undefined));
+    if (sold >= b.quantity) return { error: "Lô này đã bán hết, hãy chọn lô khác" };
+  }
+
   const row = {
     ...d,
+    batchId,
+    ownerName: d.consigned ? d.ownerName || null : null,
     paid,
     dueAt: paid < d.price && dueAt ? dueAt : null,
     customer: d.customer || null,
     note: d.note || null,
   };
-  const id = Number(fd.get("id"));
   if (id) await db().update(sales).set(row).where(and(eq(sales.id, id), isNull(sales.deletedAt)));
   else await db().insert(sales).values(row);
   revalidatePath("/", "layout");

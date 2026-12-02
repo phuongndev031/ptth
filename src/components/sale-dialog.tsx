@@ -1,10 +1,12 @@
 "use client";
-import { useActionState, useEffect, useRef, useState, useTransition } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { collectPayment, deleteSale, saveSale } from "@/actions/sales";
 import { CATEGORIES } from "@/lib/categories";
 import { owed, payStatus } from "@/lib/debt";
-import { vnd } from "@/lib/format";
+import { fmtDate, vnd } from "@/lib/format";
+import { useBatches } from "./batch-context";
 import { DatePicker } from "./ui/date-picker";
+import { Select } from "./ui/select";
 import type { Sale } from "@/db/schema";
 
 const nf = new Intl.NumberFormat("vi-VN");
@@ -74,7 +76,15 @@ export function SheetForm({
   children: React.ReactNode;
 }) {
   return (
-    <form action={action} className="sheet-form">
+    // Gửi bằng onSubmit (không dùng form action) để khi server báo lỗi, React không xoá sạch các ô đã nhập
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        const fd = new FormData(e.currentTarget);
+        startTransition(() => action(fd));
+      }}
+      className="sheet-form"
+    >
       <div className="sheet-grab" aria-hidden />
       <header className="sheet-head">
         <h2 className="font-serif text-[28px] font-semibold leading-tight">{title}</h2>
@@ -102,7 +112,9 @@ export function SheetForm({
 
 function SaleForm({ sale, onDone }: { sale?: Sale; onDone: () => void }) {
   const [state, action, pending] = useActionState(saveSale, undefined);
+  const batches = useBatches();
   const [cat, setCat] = useState<string>(sale?.category ?? CATEGORIES[0]);
+  const [consigned, setConsigned] = useState(sale?.consigned ?? false);
   const st = sale ? payStatus(sale.price, sale.paid) : "paid";
   const [mode, setMode] = useState<"full" | "deposit" | "none">(st === "paid" ? "full" : st === "partial" ? "deposit" : "none");
   useEffect(() => {
@@ -113,6 +125,33 @@ function SaleForm({ sale, onDone }: { sale?: Sale; onDone: () => void }) {
     <SheetForm title={sale ? "Sửa đơn bán" : "Bán hàng"} action={action} onClose={onDone} pending={pending} submit="Lưu đơn" error={state?.error}>
       {sale && <input type="hidden" name="id" value={sale.id} />}
       <input type="hidden" name="category" value={cat} />
+      <input type="hidden" name="consigned" value={consigned ? "1" : "0"} />
+
+      <div className="flex gap-2 rounded-full border border-line bg-bg p-1">
+        {(
+          [
+            [false, "Hàng của mình"],
+            [true, "Bán hộ"],
+          ] as const
+        ).map(([k, label]) => (
+          <button
+            key={label}
+            type="button"
+            onClick={() => setConsigned(k)}
+            className={`flex-1 rounded-full px-3 py-1.5 text-sm font-medium transition ${
+              consigned === k ? "bg-jade text-white" : "text-muted hover:text-ink"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {consigned && (
+        <div>
+          <label className="label">Tên chủ shop</label>
+          <input className="field" name="ownerName" defaultValue={sale?.ownerName ?? ""} placeholder="VD: Shop Ngọc Lan" />
+        </div>
+      )}
 
       <div>
         <label className="label">Giá bán (triệu đồng)</label>
@@ -139,9 +178,25 @@ function SaleForm({ sale, onDone }: { sale?: Sale; onDone: () => void }) {
           ))}
         </div>
       </div>
+      {!consigned && (
+      <div>
+        <label className="label">Bán từ lô hàng</label>
+        <Select
+          name="batchId"
+          ariaLabel="Lô hàng"
+          defaultValue={sale?.batchId ? String(sale.batchId) : "none"}
+          options={[
+            { value: "none", label: "Không thuộc lô" },
+            ...batches
+              .filter((b) => b.remaining > 0 || b.id === sale?.batchId)
+              .map((b) => ({ value: String(b.id), label: `${b.name} · ${fmtDate(b.importedAt)} · còn ${b.remaining}/${b.quantity}` })),
+          ]}
+        />
+      </div>
+      )}
       <div className="grid grid-cols-2 gap-3">
         <div>
-          <label className="label">Giá vốn (triệu đồng)</label>
+          <label className="label">{consigned ? "Giá thu lại" : "Giá vốn (triệu đồng)"}</label>
           <MoneyInput name="cost" defaultValue={sale?.cost} placeholder="0" />
         </div>
         <div>
@@ -238,7 +293,7 @@ export function NewSaleButton({ variant = "button" }: { variant?: "button" | "si
         </button>
       ) : (
         <button onClick={() => setOpen(true)} className={`btn ${variant === "sidebar" ? "btn-gold w-full" : "btn-jade"}`}>
-          <span className="text-xl leading-none">+</span> Bán hàng
+          <span className="text-xl leading-none">+</span> <span className={variant === "sidebar" ? "sb-label" : ""}>Bán hàng</span>
         </button>
       )}
       <Dialog open={open} onClose={close}>
@@ -323,14 +378,14 @@ export function ConfirmDelete({
   );
 }
 
-export function SaleRowActions({ sale }: { sale: Sale }) {
+export function SaleRowActions({ sale, hideButtons = false }: { sale: Sale; hideButtons?: boolean }) {
   const [collecting, setCollecting] = useState(false);
   const [open, setOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const close = () => setOpen(false);
   return (
     <>
-      <div className="row-actions flex items-center justify-end gap-0.5">
+      <div className="row-actions flex items-center justify-start gap-0.5 xl:justify-end" hidden={hideButtons}>
         {sale.paid < sale.price && (
           <button type="button" onClick={() => setCollecting(true)} aria-label="Thu tiền" data-tip="Thu tiền" className="icon-btn tip !text-jade">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -338,7 +393,7 @@ export function SaleRowActions({ sale }: { sale: Sale }) {
             </svg>
           </button>
         )}
-        <button type="button" onClick={() => setOpen(true)} aria-label="Sửa đơn" data-tip="Sửa đơn" className="icon-btn tip">
+        <button type="button" onClick={() => setOpen(true)} data-edit aria-label="Sửa đơn" data-tip="Sửa đơn" className="icon-btn tip">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
             <path d="M4 20h4L18.5 9.5a2.1 2.1 0 00-3-3L5 17v3zM14 7l3 3" />
           </svg>

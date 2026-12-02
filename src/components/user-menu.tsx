@@ -113,8 +113,8 @@ export function UserMenu({ variant = "header" }: { variant?: "header" | "sidebar
       ) : (
         <button type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} className="nav-link user-row w-full">
           {avatar}
-          <span className="flex-1 text-left">Tài khoản</span>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className={`transition-transform ${open ? "" : "rotate-180"}`}>
+          <span className="sb-label flex-1 text-left">Chloe Ha</span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className={`sb-label transition-transform ${open ? "" : "rotate-180"}`}>
             <path d="M6 9l6 6 6-6" />
           </svg>
         </button>
@@ -130,7 +130,7 @@ export function UserMenu({ variant = "header" }: { variant?: "header" | "sidebar
               </Svg>
             </span>
             <div className="min-w-0 leading-tight">
-              <p className="truncate text-sm font-semibold">Chủ cửa hàng</p>
+              <p className="truncate text-sm font-semibold">Chloe Ha</p>
               <p className="mt-0.5 truncate text-xs text-muted">Phỉ Thúy Thiên Hường</p>
             </div>
           </div>

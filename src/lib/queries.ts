@@ -1,9 +1,31 @@
 import { and, desc, eq, gte, ilike, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { expenses, sales, settings } from "@/db/schema";
+import { batches, expenses, sales, settings } from "@/db/schema";
 
 const range = (from: string, to: string) => and(gte(sales.soldAt, from), lte(sales.soldAt, to), isNull(sales.deletedAt));
 const xrange = (from: string, to: string) => and(gte(expenses.spentAt, from), lte(expenses.spentAt, to), isNull(expenses.deletedAt));
+
+/** Doanh thu ghi nhận: đơn bán hộ chỉ tính phần chênh (giá bán − giá chủ shop lấy lại) */
+const REV = sql`case when ${sales.consigned} then ${sales.price} - ${sales.cost} else ${sales.price} end`;
+/** Giá vốn ghi nhận: đơn bán hộ không có giá vốn (tiền trả chủ shop không phải chi phí của mình) */
+const COST = sql`case when ${sales.consigned} then 0 else ${sales.cost} end`;
+
+/** Lọc theo loại đơn: hàng của mình / bán hộ */
+export type SaleKind = "own" | "consigned";
+const kindCond = (k?: SaleKind) => (k === "own" ? eq(sales.consigned, false) : k === "consigned" ? eq(sales.consigned, true) : undefined);
+
+/** Tổng hợp đơn bán hộ trong kỳ */
+export async function getConsigned(from: string, to: string) {
+  const [r] = await db()
+    .select({
+      count: sql<number>`count(*)::int`,
+      sold: sql<number>`coalesce(sum(${sales.price}),0)::float8`,
+      payOwner: sql<number>`coalesce(sum(${sales.cost}),0)::float8`,
+    })
+    .from(sales)
+    .where(and(range(from, to), eq(sales.consigned, true)));
+  return { ...r, share: r.sold - r.payOwner };
+}
 
 /** Tổng chi phí khác trong kỳ */
 export async function getExpenseTotal(from: string, to: string) {
@@ -19,8 +41,8 @@ export async function getSummary(from: string, to: string) {
   const [[r], extra] = await Promise.all([
     db()
       .select({
-        revenue: sql<number>`coalesce(sum(${sales.price}),0)::float8`,
-        cost: sql<number>`coalesce(sum(${sales.cost}),0)::float8`,
+        revenue: sql<number>`coalesce(sum(${REV}),0)::float8`,
+        cost: sql<number>`coalesce(sum(${COST}),0)::float8`,
         count: sql<number>`count(*)::int`,
       })
       .from(sales)
@@ -47,7 +69,7 @@ export async function getSeries(from: string, to: string, days: number) {
     db()
       .select({
         k: key,
-        revenue: sql<number>`sum(${sales.price})::float8`,
+        revenue: sql<number>`sum(${REV})::float8`,
         profit: sql<number>`sum(${sales.price} - ${sales.cost})::float8`,
       })
       .from(sales)
@@ -89,12 +111,12 @@ export async function getByCategory(from: string, to: string) {
   return db()
     .select({
       name: sales.category,
-      value: sql<number>`sum(${sales.price})::float8`,
+      value: sql<number>`sum(${REV})::float8`,
     })
     .from(sales)
     .where(range(from, to))
     .groupBy(sales.category)
-    .orderBy(desc(sql`sum(${sales.price})`));
+    .orderBy(desc(sql`sum(${REV})`));
 }
 
 export async function listSales(o: {
@@ -103,11 +125,15 @@ export async function listSales(o: {
   category?: string;
   q?: string;
   debt?: boolean;
+  id?: number;
+  kind?: SaleKind;
   limit?: number;
+  offset?: number;
 }) {
-  const conds = [range(o.from, o.to)];
+  const conds = [range(o.from, o.to), kindCond(o.kind)];
   if (o.category) conds.push(eq(sales.category, o.category));
   if (o.debt) conds.push(sql`${sales.paid} < ${sales.price}`);
+  if (o.id) conds.push(eq(sales.id, o.id));
   if (o.q) {
     const like = `%${o.q.replace(/[%_]/g, "")}%`;
     conds.push(or(ilike(sales.itemName, like), ilike(sales.customer, like))!);
@@ -117,14 +143,15 @@ export async function listSales(o: {
     .from(sales)
     .where(and(...conds))
     .orderBy(desc(sales.soldAt), desc(sales.id));
-  return o.limit ? q.limit(o.limit) : q;
+  return o.limit ? q.limit(o.limit).offset(o.offset ?? 0) : q;
 }
 
 /** Tổng hợp theo đúng bộ lọc đang áp dụng ở trang Đơn hàng */
-export async function summarizeSales(o: { from: string; to: string; category?: string; q?: string; debt?: boolean }) {
-  const conds = [range(o.from, o.to)];
+export async function summarizeSales(o: { from: string; to: string; category?: string; q?: string; debt?: boolean; id?: number; kind?: SaleKind }) {
+  const conds = [range(o.from, o.to), kindCond(o.kind)];
   if (o.category) conds.push(eq(sales.category, o.category));
   if (o.debt) conds.push(sql`${sales.paid} < ${sales.price}`);
+  if (o.id) conds.push(eq(sales.id, o.id));
   if (o.q) {
     const like = `%${o.q.replace(/[%_]/g, "")}%`;
     conds.push(or(ilike(sales.itemName, like), ilike(sales.customer, like))!);
@@ -132,8 +159,8 @@ export async function summarizeSales(o: { from: string; to: string; category?: s
   const [[r], [x]] = await Promise.all([
     db()
       .select({
-        revenue: sql<number>`coalesce(sum(${sales.price}),0)::float8`,
-        cost: sql<number>`coalesce(sum(${sales.cost}),0)::float8`,
+        revenue: sql<number>`coalesce(sum(${REV}),0)::float8`,
+        cost: sql<number>`coalesce(sum(${COST}),0)::float8`,
         owed: sql<number>`coalesce(sum(${sales.price} - ${sales.paid}),0)::float8`,
         count: sql<number>`count(*)::int`,
       })
@@ -172,14 +199,14 @@ function xconds(o: { from: string; to: string; kind?: string; q?: string }) {
   return and(...conds);
 }
 
-export async function listExpenses(o: { from: string; to: string; kind?: string; q?: string; limit?: number }) {
+export async function listExpenses(o: { from: string; to: string; kind?: string; q?: string; limit?: number; offset?: number }) {
   const q = db()
     .select({ ...expensesCols, saleName: sales.itemName })
     .from(expenses)
     .leftJoin(sales, and(eq(expenses.saleId, sales.id), isNull(sales.deletedAt)))
     .where(xconds(o))
     .orderBy(desc(expenses.spentAt), desc(expenses.id));
-  return o.limit ? q.limit(o.limit) : q;
+  return o.limit ? q.limit(o.limit).offset(o.offset ?? 0) : q;
 }
 
 const expensesCols = {
@@ -212,7 +239,7 @@ export async function recentSaleOptions(limit = 80) {
     .select({ id: sales.id, soldAt: sales.soldAt, itemName: sales.itemName, price: sales.price })
     .from(sales)
     .where(isNull(sales.deletedAt))
-    .orderBy(desc(sales.soldAt), desc(sales.id))
+    .orderBy(desc(sales.createdAt), desc(sales.id))
     .limit(limit);
 }
 
@@ -230,14 +257,92 @@ export async function getDebt(today: string) {
   return r;
 }
 
+/** Khoản nợ cần nhắc: đã quá hạn (mọi lúc) + sắp đến hạn trong vòng 3 ngày tới. Đơn không hẹn ngày thì không nhắc. */
+export async function getDueAlerts(today: string, soonDays = 3) {
+  const limit = new Date(new Date(`${today}T00:00:00Z`).getTime() + soonDays * 86400_000).toISOString().slice(0, 10);
+  const rows = await db()
+    .select({
+      id: sales.id,
+      itemName: sales.itemName,
+      customer: sales.customer,
+      dueAt: sales.dueAt,
+      owed: sql<number>`(${sales.price} - ${sales.paid})::float8`,
+    })
+    .from(sales)
+    .where(and(sql`${sales.paid} < ${sales.price}`, isNull(sales.deletedAt), sql`${sales.dueAt} is not null`, lte(sales.dueAt, limit)))
+    .orderBy(sales.dueAt, sales.id);
+  const t = new Date(`${today}T00:00:00Z`).getTime();
+  return rows.map((r) => ({
+    id: r.id,
+    itemName: r.itemName,
+    customer: r.customer,
+    dueAt: r.dueAt as string,
+    owed: r.owed,
+    // âm = đã quá hạn bao nhiêu ngày; 0 = hôm nay; dương = còn bao nhiêu ngày
+    days: Math.round((new Date(`${r.dueAt}T00:00:00Z`).getTime() - t) / 86400_000),
+  }));
+}
+
 /** Doanh thu (giá bán) trong khoảng ngày */
 export async function revenueBetween(from: string, to: string) {
   const [r] = await db()
-    .select({ v: sql<number>`coalesce(sum(${sales.price}),0)::float8` })
+    .select({ v: sql<number>`coalesce(sum(${REV}),0)::float8` })
     .from(sales)
     .where(range(from, to));
   return r.v;
 }
+
+export type BatchRow = {
+  id: number;
+  importedAt: string;
+  name: string;
+  supplier: string | null;
+  totalCost: number;
+  quantity: number;
+  note: string | null;
+  sold: number;
+  remaining: number;
+  revenue: number;
+  /** Giá vốn nhập trên mỗi vòng */
+  unitCost: number;
+  /** Doanh thu đã bán − tiền nhập cả lô: ≥ 0 nghĩa là đã thu hồi vốn */
+  recouped: number;
+};
+
+/** Các lô hàng kèm số đã bán / còn lại (mỗi đơn chưa xoá gắn với lô = 1 vòng) */
+export async function listBatches(): Promise<BatchRow[]> {
+  const rows = await db()
+    .select({
+      id: batches.id,
+      importedAt: batches.importedAt,
+      name: batches.name,
+      supplier: batches.supplier,
+      totalCost: batches.totalCost,
+      quantity: batches.quantity,
+      note: batches.note,
+      sold: sql<number>`count(${sales.id})::int`,
+      revenue: sql<number>`coalesce(sum(${sales.price}),0)::float8`,
+    })
+    .from(batches)
+    .leftJoin(sales, and(eq(sales.batchId, batches.id), isNull(sales.deletedAt)))
+    .where(isNull(batches.deletedAt))
+    .groupBy(batches.id)
+    .orderBy(desc(batches.importedAt), desc(batches.id));
+  return rows.map((r) => ({
+    ...r,
+    remaining: r.quantity - r.sold,
+    unitCost: Math.round(r.totalCost / r.quantity),
+    recouped: r.revenue - r.totalCost,
+  }));
+}
+
+/** Lựa chọn lô cho form bán: lô còn hàng, cộng thêm lô hiện tại của đơn đang sửa */
+export async function batchOptions() {
+  const all = await listBatches();
+  return all.map((b) => ({ id: b.id, name: b.name, importedAt: b.importedAt, remaining: b.remaining, quantity: b.quantity }));
+}
+
+export type BatchOption = Awaited<ReturnType<typeof batchOptions>>[number];
 
 export async function getGoal() {
   const [r] = await db().select().from(settings).where(eq(settings.key, "monthly_goal"));
