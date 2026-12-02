@@ -119,7 +119,7 @@ export default async function Expenses({ searchParams }: { searchParams: Promise
           </svg>
           <h2 className="mt-4 font-serif text-2xl font-semibold">{filtered ? "Không tìm thấy khoản nào" : "Chưa có chi phí trong kỳ này"}</h2>
           <p className="mt-1 max-w-sm text-sm text-muted">
-            {filtered ? "Thử đổi từ khoá, loại chi phí hoặc mở rộng khoảng thời gian." : "Ghi lại tiền ship, hộp, băng dính… để lợi nhuận phản ánh đúng thực tế."}
+            {filtered ? "Thử đổi từ khoá, loại chi phí hoặc mở rộng khoảng thời gian." : "Ghi lại tiền ship, kiểm định… để lợi nhuận phản ánh đúng thực tế."}
           </p>
           <div className="mt-5">{filtered ? <Link href={keep({})} className="btn btn-ghost">Xoá bộ lọc</Link> : <NewExpenseButton sales={saleOpts} />}</div>
         </div>

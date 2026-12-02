@@ -14,7 +14,7 @@ const todayVN = () => new Date(Date.now() + 7 * 3600_000).toISOString().slice(0,
 
 function ExpenseForm({ expense, sales, onDone }: { expense?: Expense; sales: SaleOption[]; onDone: () => void }) {
   const [state, action, pending] = useActionState(saveExpense, undefined);
-  const [kind, setKind] = useState<string>(expense?.kind ?? EXPENSE_KINDS[0]);
+  const [kind, setKind] = useState<string>(expense?.kind && (EXPENSE_KINDS as readonly string[]).includes(expense.kind) ? expense.kind : expense ? "Khác" : EXPENSE_KINDS[0]);
   useEffect(() => {
     if (state?.ok) onDone();
   }, [state, onDone]);
