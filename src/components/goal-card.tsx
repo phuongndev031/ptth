@@ -2,7 +2,7 @@
 import { useActionState, useEffect, useState } from "react";
 import { saveGoal } from "@/actions/settings";
 import { vnd } from "@/lib/format";
-import { Dialog, MoneyInput } from "./sale-dialog";
+import { Dialog, MoneyInput, SheetForm } from "./sale-dialog";
 
 function GoalForm({ goal, onDone }: { goal: number; onDone: () => void }) {
   const [state, action, pending] = useActionState(saveGoal, undefined);
@@ -10,23 +10,13 @@ function GoalForm({ goal, onDone }: { goal: number; onDone: () => void }) {
     if (state?.ok) onDone();
   }, [state, onDone]);
   return (
-    <form action={action} className="space-y-4 p-6">
-      <h2 className="font-serif text-3xl font-semibold">Mục tiêu doanh thu tháng</h2>
+    <SheetForm title="Mục tiêu doanh thu tháng" action={action} onClose={onDone} pending={pending} submit="Lưu mục tiêu" error={state?.error}>
       <div>
         <label className="label">Mục tiêu mỗi tháng (triệu đồng)</label>
         <MoneyInput name="goal" defaultValue={goal || undefined} placeholder="VD: 150" autoFocus />
         <p className="mt-1 text-xs text-muted">Áp dụng cho mọi tháng. Để trống rồi lưu nếu muốn bỏ mục tiêu.</p>
       </div>
-      {state?.error && <p className="text-sm text-danger">{state.error}</p>}
-      <div className="flex gap-3 pt-1">
-        <button type="button" className="btn btn-ghost flex-1" onClick={onDone}>
-          Huỷ
-        </button>
-        <button className="btn btn-jade flex-[2]" disabled={pending}>
-          {pending ? "Đang lưu…" : "Lưu mục tiêu"}
-        </button>
-      </div>
-    </form>
+    </SheetForm>
   );
 }
 
@@ -54,7 +44,7 @@ export function GoalCard({
 
   return (
     <div className="card flex flex-col justify-between gap-4 p-5 lg:col-span-2 lg:p-6">
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="stat-label">Mục tiêu tháng {month}</p>
           {goal > 0 ? (
@@ -69,7 +59,7 @@ export function GoalCard({
             <p className="mt-2 text-sm text-muted">Đặt một con số để theo dõi tiến độ mỗi ngày.</p>
           )}
         </div>
-        <button type="button" onClick={() => setOpen(true)} className={`btn ${goal ? "btn-ghost" : "btn-jade"} !h-10 !px-4 text-sm`}>
+        <button type="button" onClick={() => setOpen(true)} className={`btn ${goal ? "btn-ghost" : "btn-jade"} !h-10 shrink-0 whitespace-nowrap !px-4 text-sm`}>
           {goal ? "Đổi mục tiêu" : "Đặt mục tiêu"}
         </button>
       </div>
@@ -99,7 +89,7 @@ export function GoalCard({
             )}{" "}
             {!done && day > 0 && (
               <>
-                Với nhịp hiện tại, cuối tháng dự kiến <b className={`tnum ${forecast >= goal ? "text-jade" : "text-[#a8483a]"}`}>{vnd(forecast)}</b>.
+                Với nhịp hiện tại, cuối tháng dự kiến <b className={`tnum ${forecast >= goal ? "text-jade" : "text-rose"}`}>{vnd(forecast)}</b>.
               </>
             )}
           </p>

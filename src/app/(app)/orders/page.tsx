@@ -2,7 +2,7 @@ import Link from "next/link";
 import { OrdersList } from "@/components/orders-list";
 import { PeriodFilter } from "@/components/period-filter";
 import { NewSaleButton } from "@/components/sale-dialog";
-import { Select } from "@/components/ui/select";
+import { ListFilter } from "@/components/list-filter";
 import { CATEGORIES } from "@/lib/categories";
 import { fmtDate, num, vnd } from "@/lib/format";
 import { resolvePeriod } from "@/lib/period";
@@ -69,21 +69,21 @@ export default async function Orders({ searchParams }: { searchParams: Promise<S
       </header>
 
       {/* Tổng hợp theo bộ lọc */}
-      <section className="grid grid-cols-3 gap-3 lg:gap-4">
-        <div className="card p-4 lg:p-5">
+      <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:gap-4">
+        <div className="card col-span-2 flex items-center justify-between p-4 sm:col-span-1 sm:block lg:p-5">
           <p className="stat-label">Số đơn</p>
-          <p className="tnum mt-1.5 text-2xl font-bold lg:text-[28px]">{num(sum.count)}</p>
+          <p className="tnum text-2xl font-bold sm:mt-1.5 lg:text-[28px]">{num(sum.count)}</p>
         </div>
         <div className="card p-4 lg:p-5">
           <p className="stat-label">{debt ? "Giá trị đơn" : "Doanh thu"}</p>
-          <p className="tnum mt-1.5 truncate text-lg font-bold sm:text-2xl lg:text-[28px]">
+          <p className="tnum mt-1.5 truncate text-xl font-bold sm:text-2xl lg:text-[28px]">
             {num(sum.revenue)}
             <span className="ml-1 align-top text-xs font-semibold text-gold sm:text-sm">₫</span>
           </p>
         </div>
         <div className="card p-4 lg:p-5">
           <p className="stat-label">{debt ? "Còn phải thu" : "Lợi nhuận"}</p>
-          <p className={`tnum mt-1.5 truncate text-lg font-bold sm:text-2xl lg:text-[28px] ${debt ? "text-[#a8483a]" : "text-jade"}`}>
+          <p className={`tnum mt-1.5 truncate text-xl font-bold sm:text-2xl lg:text-[28px] ${debt ? "text-rose" : "text-jade"}`}>
             {num(debt ? sum.owed : sum.profit)}
             <span className="ml-1 align-top text-xs font-semibold text-gold sm:text-sm">₫</span>
           </p>
@@ -98,31 +98,15 @@ export default async function Orders({ searchParams }: { searchParams: Promise<S
           ) : (
             <PeriodFilter base="/orders" current={key} from={per.from} to={per.to} extra={{ category, q }} />
           )}
-          <form action="/orders" className="flex flex-1 flex-wrap items-center gap-2 xl:max-w-[560px] xl:justify-end">
-            <input type="hidden" name="p" value={key} />
-            {debt && <input type="hidden" name="status" value="debt" />}
-            {key === "custom" && (
-              <>
-                <input type="hidden" name="from" value={per.from} />
-                <input type="hidden" name="to" value={per.to} />
-              </>
-            )}
-            <div className="relative min-w-[200px] flex-1">
-              <svg className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-                <circle cx="11" cy="11" r="6.5" />
-                <path d="M16 16l4 4" />
-              </svg>
-              <input className="field has-icon" name="q" defaultValue={q} placeholder="Tìm sản phẩm hoặc khách hàng…" />
-            </div>
-            <Select
-              name="category"
-              className="w-full sm:w-52"
-              ariaLabel="Loại sản phẩm"
-              defaultValue={category ?? ""}
-              options={[{ value: "", label: "Tất cả loại" }, ...CATEGORIES.map((c) => ({ value: c, label: c }))]}
-            />
-            <button className="btn btn-jade">Lọc</button>
-          </form>
+          <ListFilter
+            base="/orders"
+            params={{ p: key, from: key === "custom" ? per.from : undefined, to: key === "custom" ? per.to : undefined, status: debt ? "debt" : undefined }}
+            q={q ?? ""}
+            category={category ?? ""}
+            placeholder="Tìm sản phẩm hoặc khách hàng…"
+            categoryLabel="Loại sản phẩm"
+            options={[{ value: "", label: "Tất cả loại" }, ...CATEGORIES.map((c) => ({ value: c, label: c }))]}
+          />
         </div>
 
         {filtered && (

@@ -57,7 +57,7 @@ export function ExpensesList({ rows, sales }: { rows: ExpenseRow[]; sales: SaleO
                   <span className="cat-badge">{e.kind}</span>
                 </div>
                 <div className="text-right xl:col-start-3">
-                  <p className="tnum font-semibold text-[#a8483a]">−{vnd(e.amount)}</p>
+                  <p className="tnum font-semibold text-rose">−{vnd(e.amount)}</p>
                 </div>
                 <div className="col-span-2 flex justify-end xl:col-span-1">
                   <ExpenseRowActions expense={e} sales={sales} />

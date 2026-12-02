@@ -78,7 +78,7 @@ export function OrdersList({ rows, linked = {} }: { rows: Sale[]; linked?: Recor
                       {s.paid < s.price && (
                         <p
                           className={`tnum mt-0.5 inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                            s.dueAt && s.dueAt < today ? "bg-[#a8483a] text-white" : "bg-[#f6e3dc] text-[#a8483a]"
+                            s.dueAt && s.dueAt < today ? "bg-rose text-white" : "bg-rose-soft text-rose"
                           }`}
                         >
                           {s.paid > 0 ? "Cọc " + short(s.paid) + " · " : ""}Nợ {short(owed(s.price, s.paid))}
@@ -93,7 +93,7 @@ export function OrdersList({ rows, linked = {} }: { rows: Sale[]; linked?: Recor
                     <div className="hidden text-right xl:block">
                       <p className="tnum font-medium text-jade">+{num(profit)} ₫</p>
                       <p className="text-xs text-muted">
-                        Biên {margin}%{extra > 0 && <span className="tip cursor-help text-[#a8483a]" data-tip={`Đã trừ chi phí kèm ${num(extra)} ₫`}> · −{short(extra)}</span>}
+                        Biên {margin}%{extra > 0 && <span className="tip cursor-help text-rose" data-tip={`Đã trừ chi phí kèm ${num(extra)} ₫`}> · −{short(extra)}</span>}
                       </p>
                     </div>
 

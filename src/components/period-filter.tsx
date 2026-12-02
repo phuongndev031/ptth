@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { PERIODS } from "@/lib/period";
-import { DatePicker } from "./ui/date-picker";
+import { RangePicker } from "./ui/range-picker";
 
 /*
  * Next.js dựng lại toàn bộ trang (kể cả component này) mỗi khi đổi ?p=…,
@@ -128,19 +128,15 @@ export function PeriodFilter({
         ))}
       </div>
       {sel === "custom" && (
-        <form className="flex flex-wrap items-end gap-3 rounded-2xl border border-line bg-bg/60 p-3" action={base}>
-          <input type="hidden" name="p" value="custom" />
-          {Object.entries(extra).map(([k, v]) => v && <input key={k} type="hidden" name={k} value={v} />)}
-          <div>
-            <label className="label">Từ ngày</label>
-            <DatePicker name="from" defaultValue={from} className="w-44" />
-          </div>
-          <div>
-            <label className="label">Đến ngày</label>
-            <DatePicker name="to" defaultValue={to} className="w-44" />
-          </div>
-          <button className="btn btn-jade">Xem</button>
-        </form>
+        <RangePicker
+          from={from}
+          to={to}
+          onApply={(f, t) => {
+            const u = new URLSearchParams({ p: "custom", from: f, to: t });
+            for (const [k, v] of Object.entries(extra)) if (v) u.set(k, v);
+            router.push(`${base}?${u}`, { scroll: false });
+          }}
+        />
       )}
     </div>
   );

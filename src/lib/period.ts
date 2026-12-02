@@ -14,7 +14,12 @@ export function todayVN() {
   return iso(new Date(Date.now() + 7 * 3600_000));
 }
 const parse = (s: string) => new Date(`${s}T00:00:00Z`);
-const valid = (s?: string) => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s);
+/** Ngày ISO có thật trên lịch (loại 2026-02-31, 0000-00-00… vốn làm Postgres báo lỗi 500) */
+const valid = (s?: string) => {
+  if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const d = new Date(`${s}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && iso(d) === s && s >= "2000-01-01" && s <= "2100-12-31";
+};
 
 export function resolvePeriod(sp: { p?: string; from?: string; to?: string }) {
   const key = (PERIODS.find((x) => x.key === sp.p)?.key ?? "month") as PeriodKey;

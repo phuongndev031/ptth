@@ -15,11 +15,17 @@ export const metadata: Metadata = {
   title: "Phỉ Thúy Thiên Hường · Quản lý doanh thu",
   description: "Quản lý doanh thu cửa hàng ngọc phỉ thúy",
 };
-export const viewport: Viewport = { themeColor: "#0e4d3a", width: "device-width", initialScale: 1 };
+export const viewport: Viewport = { themeColor: "#0e4d3a", width: "device-width", initialScale: 1, viewportFit: "cover" };
+
+// Đặt giao diện sáng/tối trước khi vẽ để không bị nháy
+const THEME_SCRIPT = `(function(){try{var p=localStorage.getItem("theme");var d=p==="dark"||(p!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.dataset.theme=d?"dark":"light"}catch(e){}})()`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="vi" className={`${inter.variable} ${cormorant.variable} ${script.variable} ${soft.variable}`}>
+    <html lang="vi" suppressHydrationWarning className={`${inter.variable} ${cormorant.variable} ${script.variable} ${soft.variable}`}>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body>{children}</body>
     </html>
   );

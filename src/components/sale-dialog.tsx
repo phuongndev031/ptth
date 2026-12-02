@@ -20,14 +20,20 @@ const toDong = (s: string) => Math.round(parseFloat(s.replace(",", ".")) * 1e6) 
  * Ô nhập tiền tính bằng TRIỆU ĐỒNG; chấp nhận cả "." và "," làm dấu thập phân.
  * Giá trị gửi lên server (input ẩn) luôn là số đồng nguyên.
  */
-export function MoneyInput({ name, defaultValue, ...rest }: { name: string; defaultValue?: number; placeholder?: string; autoFocus?: boolean }) {
+export function MoneyInput({ name, defaultValue, autoFocus, ...rest }: { name: string; defaultValue?: number; placeholder?: string; autoFocus?: boolean }) {
   const [v, setV] = useState(toMillions(defaultValue));
   const dong = toDong(v);
+  const ref = useRef<HTMLInputElement>(null);
+  // Chỉ tự focus trên máy có chuột; trên điện thoại focus sẽ bật bàn phím che mất form
+  useEffect(() => {
+    if (autoFocus && window.matchMedia("(pointer: fine)").matches) ref.current?.focus();
+  }, [autoFocus]);
   return (
     <div>
       <div className="relative">
         <input type="hidden" name={name} value={dong} />
         <input
+          ref={ref}
           {...rest}
           value={v}
           inputMode="decimal"
@@ -42,8 +48,55 @@ export function MoneyInput({ name, defaultValue, ...rest }: { name: string; defa
         />
         <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted">triệu</span>
       </div>
-      <p className="tnum mt-1 h-4 text-xs text-muted">{dong > 0 ? `= ${nf.format(dong)} ₫` : ""}</p>
+      {dong > 0 && <p className="tnum mt-1.5 text-xs text-muted">= {nf.format(dong)} ₫</p>}
     </div>
+  );
+}
+
+/** Khung form dùng chung cho mọi modal: tiêu đề + nút đóng cố định trên, nội dung cuộn, nút hành động cố định dưới */
+export function SheetForm({
+  title,
+  action,
+  onClose,
+  pending,
+  submit,
+  pendingLabel = "Đang lưu…",
+  error,
+  children,
+}: {
+  title: string;
+  action: (fd: FormData) => void;
+  onClose: () => void;
+  pending: boolean;
+  submit: string;
+  pendingLabel?: string;
+  error?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <form action={action} className="sheet-form">
+      <div className="sheet-grab" aria-hidden />
+      <header className="sheet-head">
+        <h2 className="font-serif text-[28px] font-semibold leading-tight">{title}</h2>
+        <button type="button" onClick={onClose} aria-label="Đóng" className="sheet-x">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        </button>
+      </header>
+      <div className="sheet-body">
+        {children}
+        {error && <p className="text-sm text-danger">{error}</p>}
+      </div>
+      <footer className="sheet-foot">
+        <button type="button" className="btn btn-ghost flex-1" onClick={onClose}>
+          Huỷ
+        </button>
+        <button className="btn btn-jade flex-[2]" disabled={pending}>
+          {pending ? pendingLabel : submit}
+        </button>
+      </footer>
+    </form>
   );
 }
 
@@ -57,8 +110,7 @@ function SaleForm({ sale, onDone }: { sale?: Sale; onDone: () => void }) {
   }, [state, onDone]);
 
   return (
-    <form action={action} className="space-y-4 p-6">
-      <h2 className="font-serif text-3xl font-semibold">{sale ? "Sửa đơn bán" : "Bán hàng"}</h2>
+    <SheetForm title={sale ? "Sửa đơn bán" : "Bán hàng"} action={action} onClose={onDone} pending={pending} submit="Lưu đơn" error={state?.error}>
       {sale && <input type="hidden" name="id" value={sale.id} />}
       <input type="hidden" name="category" value={cat} />
 
@@ -145,17 +197,7 @@ function SaleForm({ sale, onDone }: { sale?: Sale; onDone: () => void }) {
         <label className="label">Ghi chú (không bắt buộc)</label>
         <textarea className="field" name="note" rows={2} defaultValue={sale?.note ?? ""} />
       </div>
-
-      {state?.error && <p className="text-sm text-danger">{state.error}</p>}
-      <div className="flex gap-3 pt-1">
-        <button type="button" className="btn btn-ghost flex-1" onClick={onDone}>
-          Huỷ
-        </button>
-        <button className="btn btn-jade flex-[2]" disabled={pending}>
-          {pending ? "Đang lưu…" : "Lưu đơn"}
-        </button>
-      </div>
-    </form>
+    </SheetForm>
   );
 }
 
@@ -188,9 +230,11 @@ export function NewSaleButton({ variant = "button" }: { variant?: "button" | "si
         <button
           onClick={() => setOpen(true)}
           aria-label="Bán hàng"
-          className="fab -mt-6 grid h-14 w-14 place-items-center rounded-full bg-gradient-to-br from-[#2c9a76] to-[#0e4d3a] text-3xl text-white shadow-lg ring-4 ring-bg"
+          className="fab-float btn-gold grid h-14 w-14 place-items-center rounded-full"
         >
-          +
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round">
+            <path d="M12 5v14M5 12h14" />
+          </svg>
         </button>
       ) : (
         <button onClick={() => setOpen(true)} className={`btn ${variant === "sidebar" ? "btn-gold w-full" : "btn-jade"}`}>
@@ -211,31 +255,21 @@ function CollectForm({ sale, onDone }: { sale: Sale; onDone: () => void }) {
   }, [state, onDone]);
   const left = owed(sale.price, sale.paid);
   return (
-    <form action={action} className="space-y-4 p-6">
-      <h2 className="font-serif text-3xl font-semibold">Thu tiền</h2>
+    <SheetForm title="Thu tiền" action={action} onClose={onDone} pending={pending} submit="Xác nhận đã thu" error={state?.error}>
       <input type="hidden" name="id" value={sale.id} />
       <div className="rounded-2xl border border-line bg-bg/60 p-3.5 text-sm">
         <p className="font-medium">{sale.itemName}</p>
         <p className="tnum mt-1 text-muted">
           Giá bán {vnd(sale.price)} · đã thu {vnd(sale.paid)}
         </p>
-        <p className="tnum mt-1 font-semibold text-[#a8483a]">Còn nợ {vnd(left)}</p>
+        <p className="tnum mt-1 font-semibold text-rose">Còn nợ {vnd(left)}</p>
       </div>
       <div>
         <label className="label">Khách trả lần này (triệu đồng)</label>
         <MoneyInput name="amount" defaultValue={left} placeholder="0" autoFocus />
         <p className="mt-1 text-xs text-muted">Mặc định là số còn nợ. Nhập nhỏ hơn nếu khách trả thêm một phần.</p>
       </div>
-      {state?.error && <p className="text-sm text-danger">{state.error}</p>}
-      <div className="flex gap-3 pt-1">
-        <button type="button" className="btn btn-ghost flex-1" onClick={onDone}>
-          Huỷ
-        </button>
-        <button className="btn btn-jade flex-[2]" disabled={pending}>
-          {pending ? "Đang lưu…" : "Xác nhận đã thu"}
-        </button>
-      </div>
-    </form>
+    </SheetForm>
   );
 }
 
@@ -257,7 +291,7 @@ export function ConfirmDelete({
   return (
     <Dialog open={open} onClose={onClose} small>
       <div className="p-6 text-center">
-        <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-[#f6e3dc] text-[#a8483a]">
+        <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-rose-soft text-rose">
           <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
             <path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 002 2h6a2 2 0 002-2l1-12M9 7V4h6v3" />
           </svg>

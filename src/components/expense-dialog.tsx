@@ -4,7 +4,7 @@ import { deleteExpense, saveExpense } from "@/actions/expenses";
 import type { Expense } from "@/db/schema";
 import { EXPENSE_HINT, EXPENSE_KINDS } from "@/lib/categories";
 import { fmtDate, vnd } from "@/lib/format";
-import { ConfirmDelete, Dialog, MoneyInput } from "./sale-dialog";
+import { ConfirmDelete, Dialog, MoneyInput, SheetForm } from "./sale-dialog";
 import { DatePicker } from "./ui/date-picker";
 import { Select } from "./ui/select";
 
@@ -25,8 +25,7 @@ function ExpenseForm({ expense, sales, onDone }: { expense?: Expense; sales: Sal
   ];
 
   return (
-    <form action={action} className="space-y-4 p-6">
-      <h2 className="font-serif text-3xl font-semibold">{expense ? "Sửa chi phí" : "Thêm chi phí"}</h2>
+    <SheetForm title={expense ? "Sửa chi phí" : "Thêm chi phí"} action={action} onClose={onDone} pending={pending} submit="Lưu chi phí" error={state?.error}>
       {expense && <input type="hidden" name="id" value={expense.id} />}
       <input type="hidden" name="kind" value={kind} />
 
@@ -70,16 +69,7 @@ function ExpenseForm({ expense, sales, onDone }: { expense?: Expense; sales: Sal
         <textarea className="field" name="note" rows={2} defaultValue={expense?.note ?? ""} />
       </div>
 
-      {state?.error && <p className="text-sm text-danger">{state.error}</p>}
-      <div className="flex gap-3 pt-1">
-        <button type="button" className="btn btn-ghost flex-1" onClick={onDone}>
-          Huỷ
-        </button>
-        <button className="btn btn-jade flex-[2]" disabled={pending}>
-          {pending ? "Đang lưu…" : "Lưu chi phí"}
-        </button>
-      </div>
-    </form>
+    </SheetForm>
   );
 }
 

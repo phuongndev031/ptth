@@ -1,9 +1,9 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { logout } from "@/actions/auth";
 import { JadeLogo } from "./jade-logo";
 import { NewSaleButton } from "./sale-dialog";
+import { UserMenu } from "./user-menu";
 
 const items = [
   { href: "/", label: "Tổng quan", icon: "M3 12l9-8 9 8M5 10v10h14V10" },
@@ -42,11 +42,7 @@ export function Sidebar() {
         ))}
       </nav>
 
-      <form action={logout} className="relative mt-auto border-t border-white/10 pt-4">
-        <button className="nav-link w-full">
-          <Icon d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10" /> Đăng xuất
-        </button>
-      </form>
+      <UserMenu variant="sidebar" />
     </aside>
   );
 }
@@ -62,12 +58,10 @@ export function TabBar() {
       <Link href="/orders" className={cls("/orders")}>
         <Icon d={items[1].icon} /> Đơn hàng
       </Link>
-      <div className="flex flex-1 justify-center pb-2">
-        <NewSaleButton variant="tab" />
-      </div>
       <Link href="/expenses" className={cls("/expenses")}>
         <Icon d={items[2].icon} /> Chi phí
       </Link>
+      <NewSaleButton variant="tab" />
     </nav>
   );
 }

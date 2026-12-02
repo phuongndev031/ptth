@@ -92,7 +92,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <Link href="/orders?status=debt" className="card group flex flex-col justify-between p-5 lg:p-6">
           <p className="stat-label">Khách còn nợ</p>
           <div>
-            <p className={`tnum mt-4 text-2xl font-bold tracking-tight md:text-[28px] ${debt.total > 0 ? "text-[#a8483a]" : ""}`}>
+            <p className={`tnum mt-4 text-2xl font-bold tracking-tight md:text-[28px] ${debt.total > 0 ? "text-rose" : ""}`}>
               {num(debt.total)}
               <span className="ml-1 align-top text-sm font-semibold text-gold">₫</span>
             </p>
@@ -104,7 +104,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                   {debt.count} đơn chưa thu đủ
                   {debt.overdue > 0 && (
                     <>
-                      {" "}· <b className="text-[#a8483a]">{debt.overdue} quá hạn ({short(debt.overdueTotal)})</b>
+                      {" "}· <b className="text-rose">{debt.overdue} quá hạn ({short(debt.overdueTotal)})</b>
                     </>
                   )}
                   <span className="ml-1 text-jade transition-transform group-hover:translate-x-1 inline-block">→</span>

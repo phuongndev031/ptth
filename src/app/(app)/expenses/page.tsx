@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ExpensesList } from "@/components/expenses-list";
 import { NewExpenseButton } from "@/components/expense-dialog";
 import { PeriodFilter } from "@/components/period-filter";
-import { Select } from "@/components/ui/select";
+import { ListFilter } from "@/components/list-filter";
 import { EXPENSE_KINDS } from "@/lib/categories";
 import { fmtDate, num } from "@/lib/format";
 import { resolvePeriod } from "@/lib/period";
@@ -48,14 +48,14 @@ export default async function Expenses({ searchParams }: { searchParams: Promise
         <NewExpenseButton sales={saleOpts} />
       </header>
 
-      <section className="grid grid-cols-3 gap-3 lg:gap-4">
-        <div className="card p-4 lg:p-5">
+      <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:gap-4">
+        <div className="card col-span-2 flex items-center justify-between p-4 sm:col-span-1 sm:block lg:p-5">
           <p className="stat-label">Số khoản</p>
-          <p className="tnum mt-1.5 text-2xl font-bold lg:text-[28px]">{num(sum.count)}</p>
+          <p className="tnum text-2xl font-bold sm:mt-1.5 lg:text-[28px]">{num(sum.count)}</p>
         </div>
         <div className="card p-4 lg:p-5">
           <p className="stat-label">Tổng chi phí</p>
-          <p className="tnum mt-1.5 truncate text-lg font-bold text-[#a8483a] sm:text-2xl lg:text-[28px]">
+          <p className="tnum mt-1.5 truncate text-xl font-bold text-[#a8483a] sm:text-2xl lg:text-[28px]">
             {num(sum.total)}
             <span className="ml-1 align-top text-xs font-semibold text-gold sm:text-sm">₫</span>
           </p>
@@ -72,30 +72,16 @@ export default async function Expenses({ searchParams }: { searchParams: Promise
       <section className="card no-lift space-y-3 p-3 lg:p-4">
         <div className="flex flex-col gap-3 xl:flex-row xl:items-start xl:justify-between">
           <PeriodFilter base="/expenses" current={key} from={from} to={to} extra={{ kind, q }} />
-          <form action="/expenses" className="flex flex-1 flex-wrap items-center gap-2 xl:max-w-[560px] xl:justify-end">
-            <input type="hidden" name="p" value={key} />
-            {key === "custom" && (
-              <>
-                <input type="hidden" name="from" value={from} />
-                <input type="hidden" name="to" value={to} />
-              </>
-            )}
-            <div className="relative min-w-[200px] flex-1">
-              <svg className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-                <circle cx="11" cy="11" r="6.5" />
-                <path d="M16 16l4 4" />
-              </svg>
-              <input className="field has-icon" name="q" defaultValue={q} placeholder="Tìm nội dung, ghi chú, tên đơn…" />
-            </div>
-            <Select
-              name="kind"
-              className="w-full sm:w-52"
-              ariaLabel="Loại chi phí"
-              defaultValue={kind ?? ""}
-              options={[{ value: "", label: "Tất cả loại" }, ...EXPENSE_KINDS.map((k) => ({ value: k, label: k }))]}
-            />
-            <button className="btn btn-jade">Lọc</button>
-          </form>
+          <ListFilter
+            base="/expenses"
+            params={{ p: key, from: key === "custom" ? from : undefined, to: key === "custom" ? to : undefined }}
+            q={q ?? ""}
+            category={kind ?? ""}
+            catParam="kind"
+            placeholder="Tìm nội dung, ghi chú, tên đơn…"
+            categoryLabel="Loại chi phí"
+            options={[{ value: "", label: "Tất cả loại" }, ...EXPENSE_KINDS.map((k) => ({ value: k, label: k }))]}
+          />
         </div>
 
         {filtered && (
