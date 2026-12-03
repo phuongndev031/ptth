@@ -5,6 +5,7 @@ import { CATEGORIES } from "@/lib/categories";
 import { owed, payStatus } from "@/lib/debt";
 import { fmtDate, vnd } from "@/lib/format";
 import { useBatches } from "./batch-context";
+import { HistoryButton } from "./history-dialog";
 import { DatePicker } from "./ui/date-picker";
 import { Select } from "./ui/select";
 import type { Sale } from "@/db/schema";
@@ -393,6 +394,7 @@ export function SaleRowActions({ sale, hideButtons = false }: { sale: Sale; hide
             </svg>
           </button>
         )}
+        <HistoryButton entity="sale" id={sale.id} title={sale.itemName} />
         <button type="button" onClick={() => setOpen(true)} data-edit aria-label="Sửa đơn" data-tip="Sửa đơn" className="icon-btn tip">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
             <path d="M4 20h4L18.5 9.5a2.1 2.1 0 00-3-3L5 17v3zM14 7l3 3" />

@@ -1,9 +1,10 @@
 "use server";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/db";
 import { expenses } from "@/db/schema";
+import { diff, EXPENSE_DEFS, logAudit, saleName } from "@/lib/audit";
 import { EXPENSE_KINDS } from "@/lib/categories";
 import type { FormState } from "./sales";
 
@@ -25,8 +26,18 @@ export async function saveExpense(_: FormState, fd: FormData): Promise<FormState
   const v = { ...r.data, note: r.data.note || null };
   const id = Number(fd.get("id"));
   try {
-    if (id) await db().update(expenses).set(v).where(eq(expenses.id, id));
-    else await db().insert(expenses).values(v);
+    const after = { ...v, sale: await saleName(v.saleId) };
+    if (id) {
+      const [old] = await db().select().from(expenses).where(and(eq(expenses.id, id), isNull(expenses.deletedAt)));
+      await db().update(expenses).set(v).where(eq(expenses.id, id));
+      if (old) {
+        const changes = diff({ ...old, sale: await saleName(old.saleId) }, after, EXPENSE_DEFS);
+        if (changes.length) await logAudit({ entity: "expense", entityId: id, action: "update", title: v.title, changes });
+      }
+    } else {
+      const [{ id: newId }] = await db().insert(expenses).values(v).returning({ id: expenses.id });
+      await logAudit({ entity: "expense", entityId: newId, action: "create", title: v.title, changes: diff(null, after, EXPENSE_DEFS) });
+    }
   } catch {
     return { error: "Không lưu được (đơn gắn kèm có thể đã bị xoá)." };
   }
@@ -35,6 +46,8 @@ export async function saveExpense(_: FormState, fd: FormData): Promise<FormState
 }
 
 export async function deleteExpense(id: number) {
+  const [old] = await db().select({ title: expenses.title }).from(expenses).where(and(eq(expenses.id, id), isNull(expenses.deletedAt)));
   await db().update(expenses).set({ deletedAt: new Date() }).where(eq(expenses.id, id));
+  if (old) await logAudit({ entity: "expense", entityId: id, action: "delete", title: old.title });
   revalidatePath("/", "layout");
 }

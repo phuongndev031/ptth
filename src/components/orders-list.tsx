@@ -7,7 +7,7 @@ import { dayParts, fmtDate, num, short, vnd } from "@/lib/format";
 import { todayVN } from "@/lib/period";
 import { SaleRowActions } from "./sale-dialog";
 
-const COLS = "xl:grid-cols-[minmax(0,2.6fr)_minmax(120px,1fr)_minmax(110px,1fr)_minmax(130px,1.1fr)_96px]";
+const COLS = "xl:grid-cols-[minmax(0,2.6fr)_minmax(120px,1fr)_minmax(110px,1fr)_minmax(130px,1.1fr)_164px]";
 
 function DebtBadge({ s, today, className }: { s: Sale; today: string; className: string }) {
   const late = !!s.dueAt && s.dueAt < today;

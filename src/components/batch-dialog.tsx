@@ -3,6 +3,7 @@ import { useActionState, useEffect, useState } from "react";
 import { deleteBatch, saveBatch } from "@/actions/batches";
 import type { BatchRow } from "@/lib/queries";
 import { fmtDate, vnd } from "@/lib/format";
+import { HistoryButton } from "./history-dialog";
 import { ConfirmDelete, Dialog, MoneyInput, SheetForm } from "./sale-dialog";
 import { DatePicker } from "./ui/date-picker";
 
@@ -68,6 +69,7 @@ export function BatchRowActions({ batch }: { batch: BatchRow }) {
   return (
     <>
       <div className="row-actions flex items-center justify-start gap-0.5 xl:justify-end">
+        <HistoryButton entity="batch" id={batch.id} title={batch.name} />
         <button type="button" onClick={() => setOpen(true)} data-edit aria-label="Sửa lô hàng" data-tip="Sửa lô hàng" className="icon-btn tip">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
             <path d="M4 20h4L18.5 9.5a2.1 2.1 0 00-3-3L5 17v3zM14 7l3 3" />

@@ -5,7 +5,7 @@ import { EXPENSE_COLOR } from "@/lib/categories";
 import { dayParts, vnd } from "@/lib/format";
 import { ExpenseRowActions, type SaleOption } from "./expense-dialog";
 
-const COLS = "xl:grid-cols-[minmax(0,2.6fr)_minmax(120px,1fr)_minmax(130px,1.1fr)_96px]";
+const COLS = "xl:grid-cols-[minmax(0,2.6fr)_minmax(120px,1fr)_minmax(130px,1.1fr)_164px]";
 
 export function ExpensesList({ rows, sales }: { rows: ExpenseRow[]; sales: SaleOption[] }) {
   const groups: { day: string; items: ExpenseRow[] }[] = [];

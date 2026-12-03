@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/db";
 import { batches, sales } from "@/db/schema";
+import { BATCH_DEFS, diff, logAudit } from "@/lib/audit";
 
 const money = z.preprocess(
   (v) => Number(String(v ?? "").replace(/[^\d]/g, "") || 0),
@@ -36,9 +37,15 @@ export async function saveBatch(_: BatchState, fd: FormData): Promise<BatchState
       .from(sales)
       .where(and(eq(sales.batchId, id), isNull(sales.deletedAt)));
     if (d.quantity < sold) return { error: `Lô này đã bán ${sold} vòng, số lượng không thể nhỏ hơn ${sold}` };
+    const [old] = await db().select().from(batches).where(and(eq(batches.id, id), isNull(batches.deletedAt)));
     await db().update(batches).set(row).where(and(eq(batches.id, id), isNull(batches.deletedAt)));
+    if (old) {
+      const changes = diff(old, row, BATCH_DEFS);
+      if (changes.length) await logAudit({ entity: "batch", entityId: id, action: "update", title: row.name, changes });
+    }
   } else {
-    await db().insert(batches).values(row);
+    const [{ id: newId }] = await db().insert(batches).values(row).returning({ id: batches.id });
+    await logAudit({ entity: "batch", entityId: newId, action: "create", title: row.name, changes: diff(null, row, BATCH_DEFS) });
   }
   revalidatePath("/", "layout");
   return { ok: true, n: Date.now() };
@@ -46,7 +53,9 @@ export async function saveBatch(_: BatchState, fd: FormData): Promise<BatchState
 
 /** Xoá mềm lô; các đơn đã bán từ lô này chuyển về “không thuộc lô” */
 export async function deleteBatch(id: number) {
+  const [old] = await db().select({ name: batches.name }).from(batches).where(and(eq(batches.id, id), isNull(batches.deletedAt)));
   await db().update(sales).set({ batchId: null }).where(eq(sales.batchId, id));
   await db().update(batches).set({ deletedAt: new Date() }).where(eq(batches.id, id));
+  if (old) await logAudit({ entity: "batch", entityId: id, action: "delete", title: old.name });
   revalidatePath("/", "layout");
 }

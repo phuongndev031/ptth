@@ -1,4 +1,4 @@
-import { bigint, boolean, date, integer, pgTable, serial, text, timestamp } from "drizzle-orm/pg-core";
+import { bigint, boolean, date, integer, jsonb, pgTable, serial, text, timestamp } from "drizzle-orm/pg-core";
 
 /** Lô hàng nhập: mỗi đơn bán (1 vòng) có thể thuộc về một lô */
 export const batches = pgTable("batches", {
@@ -60,6 +60,25 @@ export const expenses = pgTable("expenses", {
 
 export type Expense = typeof expenses.$inferSelect;
 export type ExpenseRow = Expense & { saleName: string | null };
+
+/** Một thay đổi của một trường: giá trị cũ → mới (đã định dạng sẵn để hiển thị) */
+export type AuditChange = { label: string; from: string | null; to: string | null };
+
+/** Lịch sử chỉnh sửa bản ghi (đơn hàng, lô hàng, chi phí) */
+export const auditLog = pgTable("audit_log", {
+  id: serial("id").primaryKey(),
+  /** sale | batch | expense */
+  entity: text("entity").notNull(),
+  entityId: integer("entity_id").notNull(),
+  /** create | update | delete | payment */
+  action: text("action").notNull(),
+  /** Tên bản ghi tại thời điểm đó (VD: tên sản phẩm) */
+  title: text("title").notNull(),
+  changes: jsonb("changes").$type<AuditChange[]>().notNull().default([]),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export type AuditEntry = typeof auditLog.$inferSelect;
 
 /** Cài đặt dạng khoá–giá trị (VD: monthly_goal) */
 export const settings = pgTable("settings", {

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/db";
 import { batches, sales } from "@/db/schema";
+import { batchName, diff, logAudit, SALE_DEFS } from "@/lib/audit";
 import { CATEGORIES } from "@/lib/categories";
 
 const money = z.preprocess(
@@ -73,8 +74,18 @@ export async function saveSale(_: FormState, fd: FormData): Promise<FormState> {
     customer: d.customer || null,
     note: d.note || null,
   };
-  if (id) await db().update(sales).set(row).where(and(eq(sales.id, id), isNull(sales.deletedAt)));
-  else await db().insert(sales).values(row);
+  const after = { ...row, batch: await batchName(batchId) };
+  if (id) {
+    const [old] = await db().select().from(sales).where(and(eq(sales.id, id), isNull(sales.deletedAt)));
+    await db().update(sales).set(row).where(and(eq(sales.id, id), isNull(sales.deletedAt)));
+    if (old) {
+      const changes = diff({ ...old, batch: await batchName(old.batchId) }, after, SALE_DEFS);
+      if (changes.length) await logAudit({ entity: "sale", entityId: id, action: "update", title: row.itemName, changes });
+    }
+  } else {
+    const [{ id: newId }] = await db().insert(sales).values(row).returning({ id: sales.id });
+    await logAudit({ entity: "sale", entityId: newId, action: "create", title: row.itemName, changes: diff(null, after, SALE_DEFS) });
+  }
   revalidatePath("/", "layout");
   return { ok: true, n: Date.now() };
 }
@@ -85,6 +96,7 @@ export async function collectPayment(_: FormState, fd: FormData): Promise<FormSt
   const amount = Number(String(fd.get("amount") ?? "").replace(/[^\d]/g, "") || 0);
   if (!id) return { error: "Thiếu đơn hàng" };
   if (amount <= 0) return { error: "Nhập số tiền khách trả" };
+  const [old] = await db().select().from(sales).where(and(eq(sales.id, id), isNull(sales.deletedAt)));
   // cộng dồn, không vượt quá giá bán; thu đủ thì bỏ ngày hẹn
   await db()
     .update(sales)
@@ -93,11 +105,18 @@ export async function collectPayment(_: FormState, fd: FormData): Promise<FormSt
       dueAt: sql`case when ${sales.paid} + ${amount} >= ${sales.price} then null else ${sales.dueAt} end`,
     })
     .where(and(eq(sales.id, id), isNull(sales.deletedAt)));
+  if (old) {
+    const [now] = await db().select().from(sales).where(eq(sales.id, id));
+    const changes = diff(old, now, SALE_DEFS.filter((d) => d.key === "paid" || d.key === "dueAt"));
+    await logAudit({ entity: "sale", entityId: id, action: "payment", title: old.itemName, changes });
+  }
   revalidatePath("/", "layout");
   return { ok: true, n: Date.now() };
 }
 
 export async function deleteSale(id: number) {
+  const [old] = await db().select({ itemName: sales.itemName }).from(sales).where(and(eq(sales.id, id), isNull(sales.deletedAt)));
   await db().update(sales).set({ deletedAt: new Date() }).where(eq(sales.id, id));
+  if (old) await logAudit({ entity: "sale", entityId: id, action: "delete", title: old.itemName });
   revalidatePath("/", "layout");
 }
