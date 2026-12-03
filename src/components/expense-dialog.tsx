@@ -6,7 +6,7 @@ import { EXPENSE_HINT, EXPENSE_KINDS } from "@/lib/categories";
 import { fmtDate, vnd } from "@/lib/format";
 import { useBatches } from "./batch-context";
 import { HistoryButton } from "./history-dialog";
-import { ConfirmDelete, Dialog, Field, MoneyInput, SheetForm } from "./sale-dialog";
+import { ConfirmDelete, Dialog, Field, MoneyInput, Req, SheetForm } from "./sale-dialog";
 import { DatePicker } from "./ui/date-picker";
 import { Select } from "./ui/select";
 
@@ -23,7 +23,7 @@ function ExpenseForm({ expense, sales, onDone }: { expense?: Expense; sales: Sal
   }, [state, onDone]);
 
   const options = [
-    { value: "", label: "Không gắn với đơn nào (chi phí chung)" },
+    { value: "", label: "Không gắn với đơn nào" },
     ...sales.map((s) => ({ value: String(s.id), label: `${fmtDate(s.soldAt).slice(0, 5)} · ${s.itemName} · ${vnd(s.price)}` })),
   ];
 
@@ -33,11 +33,11 @@ function ExpenseForm({ expense, sales, onDone }: { expense?: Expense; sales: Sal
       <input type="hidden" name="kind" value={kind} />
 
       <Field name="amount">
-        <label className="label">Số tiền (triệu đồng)</label>
+        <label className="label">Số tiền (triệu đồng) <Req /></label>
         <MoneyInput name="amount" defaultValue={expense?.amount} placeholder="0" autoFocus />
       </Field>
       <Field name="title">
-        <label className="label">Nội dung</label>
+        <label className="label">Nội dung <Req /></label>
         <input className="field" name="title" defaultValue={expense?.title} placeholder="VD: Ship vòng cho chị Lan" />
       </Field>
       <div>
@@ -59,12 +59,12 @@ function ExpenseForm({ expense, sales, onDone }: { expense?: Expense; sales: Sal
         <p className="mt-1.5 text-xs text-muted">{EXPENSE_HINT[kind]}</p>
       </div>
       <Field name="spentAt">
-        <label className="label">Ngày chi</label>
+        <label className="label">Ngày chi <Req /></label>
         <DatePicker name="spentAt" defaultValue={expense?.spentAt ?? todayVN()} />
       </Field>
-      {kind === "Ship lô hàng về" ? (
-        <div>
-          <label className="label">Ship cho lô nào</label>
+      {kind === "Ship lô hàng" ? (
+        <Field name="batchId">
+          <label className="label">Ship cho lô nào <Req /></label>
           {batches.length === 0 ? (
             <p className="rounded-xl bg-bg px-3.5 py-3 text-sm text-muted">Chưa có lô hàng nào. Hãy thêm lô ở mục Nhập hàng trước, rồi quay lại gắn chi phí ship.</p>
           ) : (
@@ -78,11 +78,10 @@ function ExpenseForm({ expense, sales, onDone }: { expense?: Expense; sales: Sal
               ]}
             />
           )}
-          <p className="mt-1 text-xs text-muted">Chọn lô để biết chi phí vận chuyển của từng lô nhập.</p>
-        </div>
+        </Field>
       ) : (
         <div>
-          <label className="label">{kind === "Ship đơn khách" ? "Ship cho vòng nào (chọn đơn)" : "Gắn với đơn hàng (không bắt buộc)"}</label>
+          <label className="label">{kind === "Ship đơn khách" ? "Ship cho vòng nào" : "Gắn với đơn hàng"}</label>
           <Select
             key={kind}
             name="saleId"
@@ -94,7 +93,7 @@ function ExpenseForm({ expense, sales, onDone }: { expense?: Expense; sales: Sal
         </div>
       )}
       <div>
-        <label className="label">Ghi chú (không bắt buộc)</label>
+        <label className="label">Ghi chú</label>
         <textarea className="field" name="note" rows={2} defaultValue={expense?.note ?? ""} />
       </div>
 

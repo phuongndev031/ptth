@@ -59,6 +59,13 @@ export function MoneyInput({ name, defaultValue, autoFocus, ...rest }: { name: s
 type FieldCtxValue = { errors: Record<string, string>; clear: (name: string) => void };
 const FieldCtx = createContext<FieldCtxValue>({ errors: {}, clear: () => {} });
 
+/** Dấu sao đỏ đánh dấu ô bắt buộc */
+export const Req = () => (
+  <span className="text-danger" aria-hidden>
+    *
+  </span>
+);
+
 /** Bọc một ô nhập (nhãn + input): khi server báo lỗi cho ô `name` thì viền đỏ + hiện chữ lỗi ngay dưới ô; sửa ô là hết đỏ */
 export function Field({ name, children }: { name: string; children: React.ReactNode }) {
   const c = useContext(FieldCtx);
@@ -195,11 +202,11 @@ function SaleForm({ sale, onDone }: { sale?: Sale; onDone: () => void }) {
       )}
 
       <Field name="price">
-        <label className="label">Giá bán (triệu đồng)</label>
+        <label className="label">Giá bán (triệu đồng) <Req /></label>
         <MoneyInput name="price" defaultValue={sale?.price} placeholder="0" autoFocus />
       </Field>
       <Field name="itemName">
-        <label className="label">Sản phẩm</label>
+        <label className="label">Sản phẩm <Req /></label>
         <input className="field" name="itemName" defaultValue={sale?.itemName} placeholder="VD: Vòng tay phỉ thúy băng chủng" />
       </Field>
       <div>
@@ -221,7 +228,7 @@ function SaleForm({ sale, onDone }: { sale?: Sale; onDone: () => void }) {
       </div>
       {!consigned && (
       <Field name="batchId">
-        <label className="label">Bán từ lô hàng</label>
+        <label className="label">Bán từ lô hàng <Req /></label>
         <Select
           name="batchId"
           ariaLabel="Lô hàng"
@@ -241,7 +248,7 @@ function SaleForm({ sale, onDone }: { sale?: Sale; onDone: () => void }) {
           <MoneyInput name="cost" defaultValue={sale?.cost} placeholder="0" />
         </Field>
         <Field name="soldAt">
-          <label className="label">Ngày bán</label>
+          <label className="label">Ngày bán <Req /></label>
           <DatePicker name="soldAt" defaultValue={sale?.soldAt ?? todayVN()} />
         </Field>
       </div>
@@ -274,23 +281,23 @@ function SaleForm({ sale, onDone }: { sale?: Sale; onDone: () => void }) {
         </div>
         {mode === "deposit" && (
           <Field name="paid">
-            <label className="label">Số tiền đã cọc (triệu đồng)</label>
+            <label className="label">Số tiền đã cọc (triệu đồng) <Req /></label>
             <MoneyInput name="paid" defaultValue={st === "partial" ? sale?.paid : undefined} placeholder="0" />
           </Field>
         )}
         {mode !== "full" && (
           <Field name="dueAt">
-            <label className="label">Hẹn thu nốt ngày (không bắt buộc)</label>
+            <label className="label">Hẹn thu nốt ngày</label>
             <DatePicker name="dueAt" defaultValue={sale?.dueAt ?? ""} />
           </Field>
         )}
       </div>
       <div>
-        <label className="label">Khách hàng (không bắt buộc)</label>
+        <label className="label">Khách hàng</label>
         <input className="field" name="customer" defaultValue={sale?.customer ?? ""} />
       </div>
       <div>
-        <label className="label">Ghi chú (không bắt buộc)</label>
+        <label className="label">Ghi chú</label>
         <textarea className="field" name="note" rows={2} defaultValue={sale?.note ?? ""} />
       </div>
     </SheetForm>
@@ -361,7 +368,7 @@ function CollectForm({ sale, onDone }: { sale: Sale; onDone: () => void }) {
         <p className="tnum mt-1 font-semibold text-rose">Còn nợ {vnd(left)}</p>
       </div>
       <Field name="amount">
-        <label className="label">Khách trả lần này (triệu đồng)</label>
+        <label className="label">Khách trả lần này (triệu đồng) <Req /></label>
         <MoneyInput name="amount" defaultValue={left} placeholder="0" autoFocus />
         <p className="mt-1 text-xs text-muted">Mặc định là số còn nợ. Nhập nhỏ hơn nếu khách trả thêm một phần.</p>
       </Field>

@@ -50,7 +50,7 @@ export default async function Plan() {
   const chores: { text: string; href?: string }[] = [];
   if (p.overdueCount) chores.push({ text: `${p.overdueCount} khoản nợ đã quá hạn, hãy nhắc khách`, href: "/orders?status=debt" });
   if (p.unlinked) chores.push({ text: `${p.unlinked} đơn chưa gắn vào lô nào. Nếu hàng lấy từ lô nhập thì gắn lại, kẻo kho bị tính thừa`, href: "/orders" });
-  if (p.noShip.length) chores.push({ text: `Lô ${p.noShip.join(", ")} chưa có chi phí “Ship lô hàng về”. Nếu có ship thì ghi vào, kẻo lãi bị tính cao hơn thực tế`, href: "/expenses" });
+  if (p.noShip.length) chores.push({ text: `Lô ${p.noShip.join(", ")} chưa có chi phí “Ship lô hàng”. Nếu có ship thì ghi vào, kẻo lãi bị tính cao hơn thực tế`, href: "/expenses" });
   if (p.noDueCount) chores.push({ text: `${p.noDueCount} đơn nợ chưa có ngày hẹn thu, nên chưa được nhắc`, href: "/orders?status=debt" });
 
   return (
@@ -98,7 +98,7 @@ export default async function Plan() {
                 <Stat label="Còn thiếu" hint="doanh thu">
                   {m(p.gap)}
                 </Stat>
-                <Stat label="Cần bán thêm" hint={p.avgOrder > 0 ? `đơn, ~${m(p.avgOrder)}/đơn` : undefined}>
+                <Stat label="Cần bán thêm" hint={p.avgOrder > 0 ? `đơn, giá TB ~${m(p.avgOrder)}/đơn (giá từng vòng khác nhau)` : undefined}>
                   {p.ordersNeeded ?? "—"} <span className="text-sm font-medium text-muted">đơn</span>
                 </Stat>
                 <Stat label="Mỗi ngày" hint="trung bình">
@@ -150,13 +150,38 @@ export default async function Plan() {
                     {b.name} <span className="font-normal text-muted">· {fmtDate(b.importedAt)}</span>
                   </p>
                   <p className="tnum shrink-0 text-xs text-muted">
-                    đã bán {b.sold}/{b.quantity}
+                    bán {b.sold}/{b.quantity} vòng · {Math.round(b.sellThrough * 100)}% vốn
                   </p>
                 </div>
-                <ProgressBar pct={b.sellThrough * 100} label={`Đã bán ${b.sold}/${b.quantity}`} />
+                <ProgressBar pct={b.sellThrough * 100} label={`Đã bán ${Math.round(b.sellThrough * 100)}% vốn của lô`} />
+                {b.remaining > 0 && <p className="tnum text-xs text-muted">Còn {b.remaining} vòng, vốn còn trong kho {m(b.remainingCost)}</p>}
               </li>
             ))}
+            <li className="px-4 py-3 text-xs text-muted lg:px-5">Thanh tiến độ tính theo tiền vốn chứ không đếm số vòng, vì vòng 5 triệu và vòng 1 triệu không nặng bằng nhau.</li>
           </ul>
+        )}
+
+        {d.plan.bandRows.length > 0 && (
+          <div className="card no-lift p-4 lg:p-5">
+            <p className="font-semibold">Nên nhập mức giá nào?</p>
+            <p className="text-xs text-muted">Tính trên các đơn hàng của mình đã bán, chia theo giá vốn từng vòng</p>
+            <ul className="mt-2 divide-y divide-line/70 text-sm">
+              {d.plan.bandRows.map((b) => (
+                <li key={b.key} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 py-2">
+                  <span className="font-medium">
+                    {b.label}
+                    {d.plan.bestBand === b.key && <span className="ml-2 rounded-full bg-jade-soft px-2 py-0.5 text-[11px] font-semibold text-jade">lãi nhiều nhất</span>}
+                  </span>
+                  <span className="tnum text-muted">
+                    {b.count} đơn · lãi {m(b.gross)} · biên {Math.round(b.margin * 100)}%
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-2 text-xs text-muted">
+              Lô tới nên trộn nhiều mức giá: vòng rẻ bán nhanh giúp quay vòng vốn, vòng đắt kéo tổng lãi. Nghiêng về mức đang cho lãi và biên tốt{d.n < 15 ? ` (mới ${d.n} đơn nên chỉ để tham khảo)` : ""}.
+            </p>
+          </div>
         )}
       </Block>
 
@@ -187,12 +212,15 @@ export default async function Plan() {
                   <div>
                     <p className="font-medium">{b.name}</p>
                     <p className="text-xs text-muted">
-                      Còn {b.remaining} vòng · vốn trung bình {m(b.unitCost)}/vòng
+                      Còn {b.remaining} vòng · vốn còn lại trung bình {m(b.remainingCost / b.remaining)}/vòng
                     </p>
                   </div>
                   <p className="tnum text-right">
-                    <span className="text-xs text-muted">nên bán từ </span>
-                    <b className="text-xl text-jade">{m(b.floor)}</b>
+                    <span className="text-xs text-muted">giá sàn mỗi vòng = giá vốn × </span>
+                    <b className="text-xl text-jade">{b.floorMult.toFixed(2).replace(".", ",")}</b>
+                  </p>
+                  <p className="tnum w-full text-xs text-muted">
+                    VD: vòng vốn {m(1e6)} nên bán từ {m(Math.ceil((1e6 * b.floorMult) / 1e4) * 1e4)} · vốn {m(2e6)} từ {m(Math.ceil((2e6 * b.floorMult) / 1e4) * 1e4)} · vốn {m(5e6)} từ {m(Math.ceil((5e6 * b.floorMult) / 1e4) * 1e4)}
                   </p>
                 </li>
               ))}
@@ -200,7 +228,7 @@ export default async function Plan() {
         ) : (
           <p className="card no-lift p-4 text-sm text-muted">Kho đang trống nên chưa có giá sàn để gợi ý.</p>
         )}
-        <p className="text-xs text-muted">Giá vốn mỗi vòng trong lô là trung bình, từng món có giá vốn riêng thì xem theo giá vốn ghi ở đơn. Với CTV mua về bán lại, có thể lãi thấp hơn một chút nhưng không nên dưới 25%.</p>
+        <p className="text-xs text-muted">Mỗi vòng có giá vốn riêng nên giá sàn tính theo từng vòng (hệ số đã gồm ship của lô), không dùng một giá chung cho cả lô. Với CTV mua về bán lại, có thể lãi thấp hơn một chút nhưng không nên dưới 25%.</p>
       </Block>
 
       {/* 5. Dọn số liệu */}

@@ -32,7 +32,17 @@ export type FormState = FS;
 
 export async function saveSale(_: FormState, fd: FormData): Promise<FormState> {
   const r = schema.safeParse(Object.fromEntries(fd));
-  if (!r.success) return zodErrors(r.error);
+  // Kiểm tra một lượt, báo mọi ô sai cùng lúc
+  const errors: Record<string, string> = r.success ? {} : (zodErrors(r.error).errors ?? {});
+  const digits = (k: string) => Number(String(fd.get(k) ?? "").replace(/[^\d]/g, "") || 0);
+  if (fd.get("payMode") === "deposit" && !errors.paid) {
+    const dep = digits("paid");
+    if (dep <= 0) errors.paid = "Nhập số tiền khách đã cọc";
+    else if (!errors.price && dep >= digits("price")) errors.paid = "Tiền cọc phải nhỏ hơn giá bán (nếu đã trả đủ, chọn “Thu đủ”)";
+  }
+  if (fd.get("consigned") !== "1" && !String(fd.get("batchId") ?? "")) errors.batchId = "Chọn lô hàng (hoặc “Không thuộc lô”)";
+  if (!r.success && !Object.keys(errors).length) return zodErrors(r.error);
+  if (Object.keys(errors).length || !r.success) return { errors };
   const { payMode, paid: deposit, dueAt, ...d } = r.data;
 
   let paid = d.price;

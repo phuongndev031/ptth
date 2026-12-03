@@ -52,7 +52,7 @@ export const expenses = pgTable("expenses", {
   kind: text("kind").notNull(),
   amount: bigint("amount", { mode: "number" }).notNull(),
   saleId: integer("sale_id").references(() => sales.id, { onDelete: "set null" }),
-  /** Chi phí “Ship lô hàng về” thuộc lô nhập nào */
+  /** Chi phí “Ship lô hàng” thuộc lô nhập nào */
   batchId: integer("batch_id").references(() => batches.id, { onDelete: "set null" }),
   note: text("note"),
   createdAt: timestamp("created_at").defaultNow().notNull(),

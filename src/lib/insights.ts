@@ -71,20 +71,31 @@ export async function getInsights() {
   // ---- Tồn kho
   const stocked = batches.filter((b) => b.remaining > 0);
   const stockUnits = sum(stocked, (b) => b.remaining);
-  const stockValue = sum(stocked, (b) => b.unitCost * b.remaining);
-  const coverDays = ownRate > 0 ? stockUnits / ownRate : null;
+  // Các vòng có giá vốn rất khác nhau (1tr, 2tr, 5tr…), nên tính tồn kho và tốc độ bán theo TIỀN VỐN, không đếm số vòng
+  const stockValue = sum(stocked, (b) => b.remainingCost);
+  const valueRate = sum(ownCur, (s) => s.cost) / windowDays; // vốn bán ra mỗi ngày
+  const coverDays = valueRate > 0 ? stockValue / valueRate : null;
   const reorderQty = Math.max(0, Math.ceil(ownRate * 30 - stockUnits));
+  const reorderCapital = Math.max(0, Math.round(valueRate * 30 - stockValue));
+  // hệ số ship của từng lô (vốn thực tế / tiền nhập), dùng để cộng ship vào giá vốn từng vòng
+  const landedFactor = new Map(batches.map((b) => [b.id, b.totalCost > 0 ? (b.totalCost + b.shipCost) / b.totalCost : 1]));
 
   const batchRows = batches.map((b) => {
     const age = Math.max(1, diffDays(b.importedAt, today) + 1);
     const rate = b.sold / age;
+    const f = landedFactor.get(b.id) ?? 1;
+    const remAvg = b.remaining > 0 ? b.remainingCost / b.remaining : b.unitCost;
     return {
       ...b,
       age,
       rate,
       daysLeft: b.remaining > 0 && rate > 0 ? b.remaining / rate : null,
-      sellThrough: b.sold / b.quantity,
-      floor: Math.round(b.unitCost / (1 - TARGET_MARGIN)),
+      // đã bán bao nhiêu % VỐN của lô (khác % số vòng vì giá từng vòng khác nhau)
+      sellThrough: b.totalCost > 0 ? Math.min(1, b.costSold / b.totalCost) : 0,
+      countThrough: b.sold / b.quantity,
+      // giá sàn = giá vốn từng vòng (đã gồm ship) ÷ 0,7; lô nhiều mức giá nên đưa ra hệ số thay vì một con số chung
+      floorMult: f / (1 - TARGET_MARGIN),
+      floor: Math.round(remAvg / (1 - TARGET_MARGIN)),
     };
   });
 
@@ -133,7 +144,7 @@ export async function getInsights() {
       tone: "act",
       title: "Đã hết hàng tồn — cần nhập lô mới",
       body: ownRate > 0
-        ? `Tốc độ bán gần đây khoảng ${(ownRate * 7).toFixed(1).replace(".", ",")} vòng/tuần. Lô kế tiếp nên cỡ ${Math.max(5, Math.ceil(ownRate * 30))} vòng (đủ bán ~1 tháng), đừng nhập quá nhiều ngay.`
+        ? `Tốc độ bán gần đây khoảng ${(ownRate * 7).toFixed(1).replace(".", ",")} vòng/tuần (vốn ~${short(valueRate * 30)} ₫/tháng). Lô kế tiếp nên cỡ ${short(Math.max(valueRate * 30, 0))} ₫ vốn (đủ bán ~1 tháng), trộn nhiều mức giá, đừng nhập quá nhiều ngay.`
         : "Chưa đủ dữ liệu để ước lượng cỡ lô. Nhập lô vừa phải rồi theo dõi tốc độ bán.",
     });
   } else if (coverDays !== null && coverDays <= 14) {
@@ -141,7 +152,7 @@ export async function getInsights() {
       area: "Nhập hàng",
       tone: "act",
       title: `Tồn kho chỉ đủ bán khoảng ${Math.max(1, Math.round(coverDays))} ngày`,
-      body: `Còn ${stockUnits} vòng, bán ~${(ownRate * 7).toFixed(1).replace(".", ",")} vòng/tuần. Nên đặt thêm khoảng ${Math.max(reorderQty, 1)} vòng để đủ ~30 ngày; đặt sớm vì hàng về còn mất thời gian vận chuyển và kiểm định.`,
+      body: `Còn ${stockUnits} vòng (vốn ${short(stockValue)} ₫), mỗi tháng bán ra khoảng ${short(valueRate * 30)} ₫ vốn. Nên đặt thêm khoảng ${short(Math.max(reorderCapital, 0))} ₫ để đủ ~30 ngày, trộn các mức giá bán chạy; đặt sớm vì hàng về còn mất thời gian vận chuyển và kiểm định.`,
     });
   } else if (coverDays !== null && coverDays > 75) {
     add({
@@ -161,9 +172,9 @@ export async function getInsights() {
 
   for (const b of batchRows) {
     if (b.remaining > 0 && b.sold === 0 && b.age >= 14) {
-      add({ area: "Nhập hàng", tone: "warn", title: `Lô “${b.name}” chưa bán được vòng nào sau ${b.age} ngày`, body: `Đang treo ${short(b.unitCost * b.remaining)} ₫ vốn. Xem lại giá, ảnh, nơi đăng; thử đẩy qua CTV hoặc giảm giá nhẹ. Không nhập thêm mẫu tương tự cho đến khi lô này có động thái.` });
+      add({ area: "Nhập hàng", tone: "warn", title: `Lô “${b.name}” chưa bán được vòng nào sau ${b.age} ngày`, body: `Đang treo ${short(b.remainingCost)} ₫ vốn. Xem lại giá, ảnh, nơi đăng; thử đẩy qua CTV hoặc giảm giá nhẹ. Không nhập thêm mẫu tương tự cho đến khi lô này có động thái.` });
     } else if (b.remaining > 0 && b.age >= 30 && b.sellThrough < 0.3) {
-      add({ area: "Nhập hàng", tone: "warn", title: `Lô “${b.name}” bán chậm (${pct(b.sellThrough)} sau ${b.age} ngày)`, body: `Mới bán ${b.sold}/${b.quantity} vòng. Cân nhắc combo hoặc giảm giá để thu hồi vốn, và nhập lần sau ít hơn / đổi mẫu.` });
+      add({ area: "Nhập hàng", tone: "warn", title: `Lô “${b.name}” bán chậm (${pct(b.sellThrough)} sau ${b.age} ngày)`, body: `Mới bán ${b.sold}/${b.quantity} vòng, thu hồi ${pct(b.sellThrough)} vốn của lô. Cân nhắc combo hoặc giảm giá để thu hồi vốn, và nhập lần sau ít hơn / đổi mẫu.` });
     }
   }
   const fast = batchRows.filter((b) => b.sold >= 2 && b.sellThrough >= 0.6 && b.age <= 45).sort((a, b) => b.sellThrough - a.sellThrough)[0];
@@ -293,7 +304,9 @@ export async function getInsights() {
   const avgOrder = monthRows.length >= 3 ? monthRev / monthRows.length : n ? totalRev / n : 0;
   const ownCosted = rows.filter((s) => !s.consigned && s.cost > 0);
   const markup = ownCosted.length ? Math.max(1.1, sum(ownCosted, (s) => s.price) / sum(ownCosted, (s) => s.cost)) : 1.3;
-  const stockPotential = sum(stocked, (b) => b.unitCost * b.remaining) * markup;
+  // doanh thu có thể thu từ kho = vốn còn trong kho × hệ số giá bán/giá vốn thực tế (vòng đắt, vòng rẻ đã tính đúng theo vốn)
+  const stockPotential = stockValue * markup;
+  const avgStockPrice = stockUnits > 0 ? stockPotential / stockUnits : 0;
   const gap = Math.max(0, goal - monthRev);
   const shortfall = Math.max(0, gap - stockPotential);
 
@@ -301,44 +314,61 @@ export async function getInsights() {
   const belowFloor = monthRows
     .filter((s) => !s.consigned && s.cost > 0 && (s.price - s.cost) / s.price < 0.25)
     .map((s) => {
-      const floor = Math.ceil(s.cost / (1 - TARGET_MARGIN) / 1000) * 1000;
+      // giá vốn của chính vòng này (cộng phần ship của lô nó thuộc về) ÷ 0,7
+      const floor = Math.ceil((s.cost * (s.batchId ? landedFactor.get(s.batchId) ?? 1 : 1)) / (1 - TARGET_MARGIN) / 1000) * 1000;
       return { id: s.id, name: s.itemName, price: s.price, cost: s.cost, floor, lost: Math.max(0, floor - s.price), margin: (s.price - s.cost) / s.price };
     })
     .sort((a, b) => b.lost - a.lost);
 
   // việc dọn dữ liệu để số liệu chính xác
   const unlinked = batches.length ? rows.filter((s) => !s.consigned && s.batchId === null) : [];
-  // lô chưa có khoản “Ship lô hàng về” nào gắn với nó (hoặc khoản ship đã ghi nhưng chưa chọn lô, trong vòng ±14 ngày)
+  // lô chưa có khoản “Ship lô hàng” nào gắn với nó (hoặc khoản ship đã ghi nhưng chưa chọn lô, trong vòng ±14 ngày)
   const noShip = batches.filter(
     (b) =>
       !exps.some(
         (e) =>
-          e.kind === "Ship lô hàng về" &&
+          e.kind === "Ship lô hàng" &&
           (e.batchId === b.id || (e.batchId === null && e.spentAt >= addDays(b.importedAt, -7) && e.spentAt <= addDays(b.importedAt, 14))),
       ),
   );
 
   // có nên nhập thêm?
   const last = [...batches].sort((a, b) => (a.importedAt < b.importedAt ? 1 : -1))[0];
-  const lastSell = last ? last.sold / last.quantity : 0;
-  const suggestQty = last ? Math.max(5, Math.round(last.quantity * (lastSell >= 0.7 ? 1 : 0.5))) : 0;
-  const avgUnit = stocked.length ? sum(stocked, (b) => b.unitCost * b.remaining) / Math.max(1, stockUnits) : last?.unitCost ?? 0;
+  // cỡ lô tới tính theo TIỀN VỐN (các vòng giá khác nhau): bằng 100% lô trước nếu đã bán ≥70% vốn, không thì 50%
+  const lastSell = last && last.totalCost > 0 ? Math.min(1, last.costSold / last.totalCost) : 0;
+  const lastLanded = last ? last.totalCost + last.shipCost : 0;
+  const suggestCapital = last ? Math.round((lastLanded * (lastSell >= 0.7 ? 1 : 0.5)) / 1e5) * 1e5 : 0;
   const shortData = windowDays < 14;
-  const reorderAt = Math.max(3, Math.ceil(ownRate * 14));
+  const reorderAtValue = Math.max(0, valueRate * 14); // vốn tồn còn khoảng 2 tuần bán thì đặt lô mới
   let reorder: { answer: "no" | "soon" | "now"; headline: string; detail: string };
   if (!batches.length) {
     reorder = { answer: "now", headline: "Chưa có lô nào", detail: "Hãy ghi lô nhập vào mục Nhập hàng để tính được kho và thời điểm nhập tiếp." };
   } else if (stockUnits === 0) {
-    reorder = { answer: "now", headline: "Nên nhập thêm ngay", detail: `Kho đã hết. Lô tới nên cỡ ${suggestQty} vòng (khoảng ${short(suggestQty * avgUnit)} ₫ vốn).` };
+    reorder = { answer: "now", headline: "Nên nhập thêm ngay", detail: `Kho đã hết. Lô tới nên cỡ khoảng ${short(suggestCapital)} ₫ vốn, trộn nhiều mức giá (rẻ để quay vòng nhanh, vài món đắt để kéo lãi).` };
   } else if (!shortData && coverDays !== null && coverDays <= 14) {
-    reorder = { answer: "soon", headline: "Sắp phải nhập thêm", detail: `Kho chỉ đủ khoảng ${Math.max(1, Math.round(coverDays))} ngày. Nên đặt lô ${suggestQty} vòng (khoảng ${short(suggestQty * avgUnit)} ₫) ngay bây giờ.` };
+    reorder = { answer: "soon", headline: "Sắp phải nhập thêm", detail: `Vốn trong kho chỉ đủ bán khoảng ${Math.max(1, Math.round(coverDays))} ngày. Nên đặt lô cỡ ${short(suggestCapital)} ₫ vốn ngay bây giờ, ưu tiên mức giá đang bán chạy.` };
   } else {
     reorder = {
       answer: "no",
       headline: "Chưa cần nhập thêm",
-      detail: `Kho còn ${stockUnits} vòng. ${shortData ? `Mới có ${windowDays} ngày dữ liệu bán nên chưa biết tốc độ bán thật, hãy chờ thêm 1–2 tuần. ` : ""}Khi kho còn khoảng ${reorderAt} vòng thì đặt lô mới, cỡ ${suggestQty || "vừa phải"} vòng${suggestQty ? ` (khoảng ${short(suggestQty * (last?.unitCost ?? avgUnit))} ₫)` : ""}.`,
+      detail: `Kho còn ${stockUnits} vòng, vốn ${short(stockValue)} ₫. ${shortData ? `Mới có ${windowDays} ngày dữ liệu bán nên chưa biết tốc độ bán thật, hãy chờ thêm 1–2 tuần. ` : ""}${reorderAtValue > 0 ? `Khi vốn tồn chỉ còn khoảng ${short(reorderAtValue)} ₫ thì đặt lô mới` : "Khi kho còn ít thì đặt lô mới"}${suggestCapital ? `, cỡ ${short(suggestCapital)} ₫ vốn` : ""}.`,
     };
   }
+
+  // ---- Phân khúc giá vốn: mức giá nào bán được và sinh lãi nhiều nhất → nên nhập nhiều mức đó
+  const BANDS = [
+    { key: "low", label: "Dưới 2 triệu", max: 2e6 },
+    { key: "mid", label: "2 – 5 triệu", max: 5e6 },
+    { key: "high", label: "Từ 5 triệu", max: Infinity },
+  ];
+  const bandRows = BANDS.map((b, i) => {
+    const min = i === 0 ? 0 : BANDS[i - 1].max;
+    const list = ownWithCost.filter((s) => s.cost >= min && s.cost < b.max);
+    const costSum = sum(list, (s) => s.cost);
+    const gp = sum(list, gross);
+    return { ...b, count: list.length, gross: gp, margin: costSum > 0 ? gp / sum(list, (s) => s.price) : 0, avgCost: list.length ? costSum / list.length : 0 };
+  }).filter((b) => b.count > 0);
+  const bestBand = bandRows.length > 1 ? [...bandRows].sort((a, b) => b.gross - a.gross)[0].key : null;
 
   const plan = {
     goal,
@@ -354,6 +384,9 @@ export async function getInsights() {
     perDay: gap / daysLeft,
     markup,
     stockPotential,
+    avgStockPrice,
+    bandRows,
+    bestBand,
     shortfall,
     extraCapital: shortfall / markup,
     belowFloor,

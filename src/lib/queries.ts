@@ -305,9 +305,16 @@ export type BatchRow = {
   sold: number;
   remaining: number;
   revenue: number;
-  /** Giá vốn nhập trên mỗi vòng */
+  /** Tổng chi phí ship gắn với lô (loại “Ship lô hàng”) và số khoản */
+  shipCost: number;
+  shipCount: number;
+  /** Tổng giá vốn các vòng đã bán */
+  costSold: number;
+  /** Vốn còn nằm trong hàng tồn của lô (tính theo giá vốn từng vòng đã bán, đã gồm ship) */
+  remainingCost: number;
+  /** Giá vốn thực tế trên mỗi vòng (đã gồm ship lô) */
   unitCost: number;
-  /** Doanh thu đã bán − tiền nhập cả lô: ≥ 0 nghĩa là đã thu hồi vốn */
+  /** Doanh thu đã bán − (tiền nhập + ship lô): ≥ 0 nghĩa là đã thu hồi vốn */
   recouped: number;
 };
 
@@ -324,18 +331,33 @@ export async function listBatches(): Promise<BatchRow[]> {
       note: batches.note,
       sold: sql<number>`count(${sales.id})::int`,
       revenue: sql<number>`coalesce(sum(${sales.price}),0)::float8`,
+      // tổng giá vốn các vòng đã bán của lô (mỗi vòng có giá vốn riêng)
+      costSold: sql<number>`coalesce(sum(${sales.cost}),0)::float8`,
+      // chi phí “Ship lô hàng” gắn với lô này
+      shipCost: sql<number>`coalesce((select sum(${expenses.amount}) from ${expenses} where ${expenses.batchId} = ${batches.id} and ${expenses.deletedAt} is null),0)::float8`,
+      shipCount: sql<number>`coalesce((select count(*) from ${expenses} where ${expenses.batchId} = ${batches.id} and ${expenses.deletedAt} is null),0)::int`,
     })
     .from(batches)
     .leftJoin(sales, and(eq(sales.batchId, batches.id), isNull(sales.deletedAt)))
     .where(isNull(batches.deletedAt))
     .groupBy(batches.id)
     .orderBy(desc(batches.importedAt), desc(batches.id));
-  return rows.map((r) => ({
+  return rows.map((r) => {
+    const remaining = r.quantity - r.sold;
+    const landed = r.totalCost + r.shipCost;
+    // ship chia theo tỉ lệ giá vốn: vòng giá vốn cao gánh nhiều ship hơn
+    const soldLanded = r.costSold * (landed / r.totalCost);
+    // vốn còn nằm trong hàng tồn = vốn cả lô − vốn các vòng đã bán (các vòng giá khác nhau nên không chia đều)
+    const remainingCost = remaining <= 0 ? 0 : soldLanded > 0 && soldLanded < landed ? Math.round(landed - soldLanded) : Math.round((landed / r.quantity) * remaining);
+    return {
     ...r,
-    remaining: r.quantity - r.sold,
-    unitCost: Math.round(r.totalCost / r.quantity),
-    recouped: r.revenue - r.totalCost,
-  }));
+    remainingCost,
+    remaining,
+    // giá vốn thực tế mỗi vòng = (tiền nhập + ship lô) / số vòng
+    unitCost: Math.round((r.totalCost + r.shipCost) / r.quantity),
+    recouped: r.revenue - r.totalCost - r.shipCost,
+  };
+  });
 }
 
 /** Lựa chọn lô cho form bán: lô còn hàng, cộng thêm lô hiện tại của đơn đang sửa */

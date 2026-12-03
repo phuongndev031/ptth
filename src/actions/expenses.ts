@@ -21,12 +21,16 @@ const schema = z.object({
   note: z.string().trim().max(1000).optional(),
 });
 
-const SHIP_BATCH = "Ship lô hàng về";
+const SHIP_BATCH = "Ship lô hàng";
 
 export async function saveExpense(_: FormState, fd: FormData): Promise<FormState> {
   const r = schema.safeParse(Object.fromEntries(fd));
-  if (!r.success) return zodErrors(r.error);
-  // Ship lô hàng về thì gắn với lô (không gắn đơn); các loại khác thì ngược lại
+  // Kiểm tra một lượt, báo mọi ô sai cùng lúc (không bắt người dùng sửa xong ô này mới thấy ô kia)
+  const errors: Record<string, string> = r.success ? {} : (zodErrors(r.error).errors ?? {});
+  if (fd.get("kind") === SHIP_BATCH && !Number(fd.get("batchId"))) errors.batchId = "Chọn lô hàng cho khoản ship này";
+  if (!r.success && !Object.keys(errors).length) return zodErrors(r.error);
+  if (Object.keys(errors).length || !r.success) return { errors };
+  // Ship lô hàng thì gắn với lô (không gắn đơn); các loại khác thì ngược lại
   const isShipBatch = r.data.kind === SHIP_BATCH;
   const v = {
     ...r.data,

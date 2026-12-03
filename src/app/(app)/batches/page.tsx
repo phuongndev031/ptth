@@ -13,11 +13,11 @@ export default async function Batches({ searchParams }: { searchParams: Promise<
   const all = await listBatches();
   const page = Math.min(pageOf(sp.page), Math.max(1, Math.ceil(all.length / PAGE_SIZE)));
   const rows = all.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-  const totalCost = all.reduce((s, b) => s + b.totalCost, 0);
+  const totalCost = all.reduce((s, b) => s + b.totalCost + b.shipCost, 0);
   const qty = all.reduce((s, b) => s + b.quantity, 0);
   const left = all.reduce((s, b) => s + b.remaining, 0);
   // vốn đang tồn = giá vốn trung bình × số vòng còn lại của từng lô
-  const stockValue = all.reduce((s, b) => s + b.unitCost * Math.max(0, b.remaining), 0);
+  const stockValue = all.reduce((s, b) => s + b.remainingCost, 0);
 
   return (
     <div className="page-in space-y-5">
@@ -36,7 +36,7 @@ export default async function Batches({ searchParams }: { searchParams: Promise<
           <p className="tnum mt-1.5 text-2xl font-bold lg:text-[28px]"><CountUp value={all.length} /></p>
         </div>
         <div className="card p-4 lg:p-5">
-          <p className="stat-label">Tổng tiền nhập</p>
+          <p className="stat-label">Tổng vốn nhập (gồm ship)</p>
           <p className="tnum mt-1.5 truncate text-xl font-bold sm:text-2xl lg:text-[28px]">
             <CountUp value={totalCost} fmt="short" />
             <span className="ml-1 align-top text-xs font-semibold text-gold sm:text-sm">₫</span>
@@ -91,9 +91,18 @@ export default async function Batches({ searchParams }: { searchParams: Promise<
                   </div>
                 </div>
                 <div className="text-right">
-                  <p className="tnum font-semibold">{vnd(b.totalCost)}</p>
-                  <p className="tnum text-xs text-muted">{vnd(b.unitCost)}/vòng</p>
-                  <p className={`tnum text-xs ${b.recouped >= 0 ? "text-jade" : "text-muted"}`}>
+                  <p className="tnum font-semibold">{vnd(b.totalCost + b.shipCost)}</p>
+                  <p className="tnum text-xs text-muted">
+                    {b.shipCost > 0 ? (
+                      <>
+                        {vnd(b.totalCost)} nhập + <span className="font-medium text-rose">{vnd(b.shipCost)} ship</span>
+                      </>
+                    ) : (
+                      "chưa có chi phí ship"
+                    )}
+                  </p>
+                  <p className="tnum text-xs text-muted">TB {vnd(b.unitCost)}/vòng</p>
+                  <p className="tnum text-xs text-jade">
                     {b.recouped >= 0 ? `Đã hoàn vốn, lãi ${vnd(b.recouped)}` : `Thu về ${vnd(b.revenue)}`}
                   </p>
                 </div>
