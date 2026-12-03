@@ -4,6 +4,7 @@ import { deleteExpense, saveExpense } from "@/actions/expenses";
 import type { Expense } from "@/db/schema";
 import { EXPENSE_HINT, EXPENSE_KINDS } from "@/lib/categories";
 import { fmtDate, vnd } from "@/lib/format";
+import { useBatches } from "./batch-context";
 import { HistoryButton } from "./history-dialog";
 import { ConfirmDelete, Dialog, MoneyInput, SheetForm } from "./sale-dialog";
 import { DatePicker } from "./ui/date-picker";
@@ -15,6 +16,7 @@ const todayVN = () => new Date(Date.now() + 7 * 3600_000).toISOString().slice(0,
 
 function ExpenseForm({ expense, sales, onDone }: { expense?: Expense; sales: SaleOption[]; onDone: () => void }) {
   const [state, action, pending] = useActionState(saveExpense, undefined);
+  const batches = useBatches();
   const [kind, setKind] = useState<string>(expense?.kind && (EXPENSE_KINDS as readonly string[]).includes(expense.kind) ? expense.kind : expense ? "Khác" : EXPENSE_KINDS[0]);
   useEffect(() => {
     if (state?.ok) onDone();
@@ -60,11 +62,37 @@ function ExpenseForm({ expense, sales, onDone }: { expense?: Expense; sales: Sal
         <label className="label">Ngày chi</label>
         <DatePicker name="spentAt" defaultValue={expense?.spentAt ?? todayVN()} />
       </div>
-      <div>
-        <label className="label">Gắn với đơn hàng (không bắt buộc)</label>
-        <Select name="saleId" ariaLabel="Đơn hàng" defaultValue={expense?.saleId ? String(expense.saleId) : ""} options={options} />
-        <p className="mt-1 text-xs text-muted">Chi phí gắn với đơn sẽ được trừ thẳng vào lợi nhuận của đơn đó.</p>
-      </div>
+      {kind === "Ship lô hàng về" ? (
+        <div>
+          <label className="label">Ship cho lô nào</label>
+          {batches.length === 0 ? (
+            <p className="rounded-xl bg-bg px-3.5 py-3 text-sm text-muted">Chưa có lô hàng nào. Hãy thêm lô ở mục Nhập hàng trước, rồi quay lại gắn chi phí ship.</p>
+          ) : (
+            <Select
+              name="batchId"
+              ariaLabel="Lô hàng"
+              defaultValue={expense?.batchId ? String(expense.batchId) : ""}
+              options={[
+                { value: "", label: "Chưa chọn lô" },
+                ...batches.map((b) => ({ value: String(b.id), label: `${b.name} · ${fmtDate(b.importedAt)} · ${b.quantity} vòng` })),
+              ]}
+            />
+          )}
+          <p className="mt-1 text-xs text-muted">Chọn lô để biết chi phí vận chuyển của từng lô nhập.</p>
+        </div>
+      ) : (
+        <div>
+          <label className="label">{kind === "Ship đơn khách" ? "Ship cho vòng nào (chọn đơn)" : "Gắn với đơn hàng (không bắt buộc)"}</label>
+          <Select
+            key={kind}
+            name="saleId"
+            ariaLabel="Đơn hàng"
+            defaultValue={expense?.saleId ? String(expense.saleId) : ""}
+            options={options}
+          />
+          <p className="mt-1 text-xs text-muted">Chi phí gắn với đơn sẽ được trừ thẳng vào lợi nhuận của đơn đó.</p>
+        </div>
+      )}
       <div>
         <label className="label">Ghi chú (không bắt buộc)</label>
         <textarea className="field" name="note" rows={2} defaultValue={expense?.note ?? ""} />

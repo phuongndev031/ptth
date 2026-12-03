@@ -33,6 +33,7 @@ export const EXPENSE_DEFS: Def[] = [
   { key: "spentAt", label: "Ngày chi", fmt: (v) => fmtDate(String(v)) },
   { key: "amount", label: "Số tiền", fmt: (v) => vnd(Number(v)) },
   { key: "sale", label: "Gắn với đơn" },
+  { key: "batch", label: "Thuộc lô hàng" },
   { key: "note", label: "Ghi chú" },
 ];
 

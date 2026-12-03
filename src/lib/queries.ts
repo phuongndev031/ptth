@@ -201,9 +201,10 @@ function xconds(o: { from: string; to: string; kind?: string; q?: string }) {
 
 export async function listExpenses(o: { from: string; to: string; kind?: string; q?: string; limit?: number; offset?: number }) {
   const q = db()
-    .select({ ...expensesCols, saleName: sales.itemName })
+    .select({ ...expensesCols, saleName: sales.itemName, batchName: batches.name })
     .from(expenses)
     .leftJoin(sales, and(eq(expenses.saleId, sales.id), isNull(sales.deletedAt)))
+    .leftJoin(batches, and(eq(expenses.batchId, batches.id), isNull(batches.deletedAt)))
     .where(xconds(o))
     .orderBy(desc(expenses.spentAt), desc(expenses.id));
   return o.limit ? q.limit(o.limit).offset(o.offset ?? 0) : q;
@@ -216,6 +217,7 @@ const expensesCols = {
   kind: expenses.kind,
   amount: expenses.amount,
   saleId: expenses.saleId,
+  batchId: expenses.batchId,
   note: expenses.note,
   createdAt: expenses.createdAt,
   deletedAt: expenses.deletedAt,

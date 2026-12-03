@@ -49,7 +49,7 @@ key={e.id}
                     <p className="truncate font-medium leading-snug">{e.title}</p>
                     <p className="truncate text-xs text-muted">
                       <span className="xl:hidden">{e.kind} · </span>
-                      {e.saleName ? <>Đơn: <span className="text-jade">{e.saleName}</span></> : "Chi phí chung"}
+                      {e.batchName ? <>Lô: <span className="text-jade">{e.batchName}</span></> : e.saleName ? <>Đơn: <span className="text-jade">{e.saleName}</span></> : "Chi phí chung"}
                       {e.note ? ` · ${e.note}` : ""}
                     </p>
                   </div>

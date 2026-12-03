@@ -43,7 +43,7 @@ export async function getInsights() {
       .from(sales)
       .where(isNull(sales.deletedAt)),
     db()
-      .select({ spentAt: expenses.spentAt, kind: expenses.kind, amount: expenses.amount })
+      .select({ spentAt: expenses.spentAt, kind: expenses.kind, amount: expenses.amount, batchId: expenses.batchId })
       .from(expenses)
       .where(isNull(expenses.deletedAt)),
     listBatches(),
@@ -308,8 +308,14 @@ export async function getInsights() {
 
   // việc dọn dữ liệu để số liệu chính xác
   const unlinked = batches.length ? rows.filter((s) => !s.consigned && s.batchId === null) : [];
+  // lô chưa có khoản “Ship lô hàng về” nào gắn với nó (hoặc khoản ship đã ghi nhưng chưa chọn lô, trong vòng ±14 ngày)
   const noShip = batches.filter(
-    (b) => !exps.some((e) => e.kind === "Ship lô hàng về" && e.spentAt >= addDays(b.importedAt, -7) && e.spentAt <= addDays(b.importedAt, 14)),
+    (b) =>
+      !exps.some(
+        (e) =>
+          e.kind === "Ship lô hàng về" &&
+          (e.batchId === b.id || (e.batchId === null && e.spentAt >= addDays(b.importedAt, -7) && e.spentAt <= addDays(b.importedAt, 14))),
+      ),
   );
 
   // có nên nhập thêm?

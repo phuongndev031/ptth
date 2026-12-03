@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/db";
 import { expenses } from "@/db/schema";
-import { diff, EXPENSE_DEFS, logAudit, saleName } from "@/lib/audit";
+import { batchName, diff, EXPENSE_DEFS, logAudit, saleName } from "@/lib/audit";
 import { EXPENSE_KINDS } from "@/lib/categories";
 import type { FormState } from "./sales";
 
@@ -17,21 +17,31 @@ const schema = z.object({
     z.number().int().min(1, "Nhập số tiền").max(1e13),
   ),
   saleId: z.preprocess((v) => (v ? Number(v) : null), z.number().int().positive().nullable()),
+  batchId: z.preprocess((v) => (v ? Number(v) : null), z.number().int().positive().nullable()),
   note: z.string().trim().max(1000).optional(),
 });
+
+const SHIP_BATCH = "Ship lô hàng về";
 
 export async function saveExpense(_: FormState, fd: FormData): Promise<FormState> {
   const r = schema.safeParse(Object.fromEntries(fd));
   if (!r.success) return { error: r.error.issues[0].message };
-  const v = { ...r.data, note: r.data.note || null };
+  // Ship lô hàng về thì gắn với lô (không gắn đơn); các loại khác thì ngược lại
+  const isShipBatch = r.data.kind === SHIP_BATCH;
+  const v = {
+    ...r.data,
+    saleId: isShipBatch ? null : r.data.saleId,
+    batchId: isShipBatch ? r.data.batchId : null,
+    note: r.data.note || null,
+  };
   const id = Number(fd.get("id"));
   try {
-    const after = { ...v, sale: await saleName(v.saleId) };
+    const after = { ...v, sale: await saleName(v.saleId), batch: await batchName(v.batchId) };
     if (id) {
       const [old] = await db().select().from(expenses).where(and(eq(expenses.id, id), isNull(expenses.deletedAt)));
       await db().update(expenses).set(v).where(eq(expenses.id, id));
       if (old) {
-        const changes = diff({ ...old, sale: await saleName(old.saleId) }, after, EXPENSE_DEFS);
+        const changes = diff({ ...old, sale: await saleName(old.saleId), batch: await batchName(old.batchId) }, after, EXPENSE_DEFS);
         if (changes.length) await logAudit({ entity: "expense", entityId: id, action: "update", title: v.title, changes });
       }
     } else {

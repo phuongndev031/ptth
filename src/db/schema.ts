@@ -52,6 +52,8 @@ export const expenses = pgTable("expenses", {
   kind: text("kind").notNull(),
   amount: bigint("amount", { mode: "number" }).notNull(),
   saleId: integer("sale_id").references(() => sales.id, { onDelete: "set null" }),
+  /** Chi phí “Ship lô hàng về” thuộc lô nhập nào */
+  batchId: integer("batch_id").references(() => batches.id, { onDelete: "set null" }),
   note: text("note"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   /** Xoá mềm: có giá trị = đã xoá, ẩn khỏi mọi báo cáo */
@@ -59,7 +61,7 @@ export const expenses = pgTable("expenses", {
 });
 
 export type Expense = typeof expenses.$inferSelect;
-export type ExpenseRow = Expense & { saleName: string | null };
+export type ExpenseRow = Expense & { saleName: string | null; batchName: string | null };
 
 /** Một thay đổi của một trường: giá trị cũ → mới (đã định dạng sẵn để hiển thị) */
 export type AuditChange = { label: string; from: string | null; to: string | null };
