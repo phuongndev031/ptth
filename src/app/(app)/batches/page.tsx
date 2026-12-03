@@ -36,10 +36,9 @@ export default async function Batches({ searchParams }: { searchParams: Promise<
           <p className="tnum mt-1.5 text-2xl font-bold lg:text-[28px]"><CountUp value={all.length} /></p>
         </div>
         <div className="card p-4 lg:p-5">
-          <p className="stat-label">Tổng vốn nhập (gồm ship)</p>
-          <p className="tnum mt-1.5 truncate text-xl font-bold sm:text-2xl lg:text-[28px]">
-            <CountUp value={totalCost} fmt="short" />
-            <span className="ml-1 align-top text-xs font-semibold text-gold sm:text-sm">₫</span>
+          <p className="stat-label">Tổng vốn nhập</p>
+          <p className="tnum mt-1.5 whitespace-nowrap text-xl font-bold lg:text-lg xl:text-2xl">
+            <CountUp value={totalCost} fmt="vnd" />
           </p>
         </div>
         <div className="card p-4 lg:p-5">
@@ -51,9 +50,8 @@ export default async function Batches({ searchParams }: { searchParams: Promise<
         </div>
         <div className="card p-4 lg:p-5">
           <p className="stat-label">Vốn đang tồn</p>
-          <p className="tnum mt-1.5 truncate text-xl font-bold text-jade sm:text-2xl lg:text-[28px]">
-            <CountUp value={stockValue} fmt="short" />
-            <span className="ml-1 align-top text-xs font-semibold text-gold sm:text-sm">₫</span>
+          <p className="tnum mt-1.5 whitespace-nowrap text-xl font-bold text-jade lg:text-lg xl:text-2xl">
+            <CountUp value={stockValue} fmt="vnd" />
           </p>
         </div>
       </section>

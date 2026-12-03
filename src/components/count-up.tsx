@@ -44,6 +44,15 @@ export function CountUp({
     return () => cancelAnimationFrame(raf);
   }, [value, duration]);
 
-  if (decimals !== undefined) return <>{v.toFixed(decimals).replace(".", ",")}</>;
-  return <>{FORMATS[fmt](Math.round(v))}</>;
+  const text = (x: number) => (decimals !== undefined ? x.toFixed(decimals).replace(".", ",") : FORMATS[fmt](Math.round(x)));
+  // Hai lớp chồng lên nhau trong cùng một ô: lớp ẩn là giá trị cuối (giữ chỗ cố định), lớp hiện là số đang chạy.
+  // Nhờ vậy độ rộng không đổi trong lúc chạy, chữ phía sau (VD “/ 100 tr ₫”) không bị đẩy qua lại.
+  return (
+    <span className="inline-grid whitespace-nowrap align-baseline [font-variant-numeric:tabular-nums]" style={{ textAlign: "inherit" }}>
+      <span aria-hidden className="invisible [grid-area:1/1]">
+        {text(value)}
+      </span>
+      <span className="[grid-area:1/1]">{text(v)}</span>
+    </span>
+  );
 }

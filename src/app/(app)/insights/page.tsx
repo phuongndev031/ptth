@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { CountUp } from "@/components/count-up";
 import { ProgressBar } from "@/components/progress-bar";
-import { fmtDate, num, short } from "@/lib/format";
+import { fmtDate, num, short, vnd } from "@/lib/format";
 import { getInsights, TARGET_MARGIN } from "@/lib/insights";
 import { todayVN } from "@/lib/period";
 
@@ -71,7 +71,7 @@ export default async function Plan() {
           <div className="card no-lift space-y-3 p-4 lg:p-5">
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
               <p className="tnum text-2xl font-bold lg:text-3xl">
-                <CountUp value={p.monthRev} fmt="short" /> <span className="text-base font-medium text-muted">/ {m(p.goal)}</span>
+                <CountUp value={p.monthRev} fmt="vnd" /> <span className="text-base font-medium text-muted">/ {vnd(p.goal)}</span>
               </p>
               <span
                 className={`rounded-full px-3 py-1 text-xs font-semibold ${pace === "ahead" ? "bg-jade-soft text-jade" : pace === "on" ? "bg-gold/15 text-gold" : "bg-rose-soft text-rose"}`}
@@ -96,29 +96,29 @@ export default async function Plan() {
             <>
               <div className="grid gap-3 sm:grid-cols-3">
                 <Stat label="Còn thiếu" hint="doanh thu">
-                  {m(p.gap)}
+                  <CountUp value={p.gap} fmt="vnd" />
                 </Stat>
                 <Stat label="Cần bán thêm" hint={p.avgOrder > 0 ? `đơn, giá TB ~${m(p.avgOrder)}/đơn (giá từng vòng khác nhau)` : undefined}>
-                  {p.ordersNeeded ?? "—"} <span className="text-sm font-medium text-muted">đơn</span>
+                  {p.ordersNeeded != null ? <CountUp value={p.ordersNeeded} /> : "—"} <span className="text-sm font-medium text-muted">đơn</span>
                 </Stat>
                 <Stat label="Mỗi ngày" hint="trung bình">
-                  {m(p.perDay)}
+                  <CountUp value={p.perDay} fmt="vnd" />
                 </Stat>
               </div>
               <div className={`card no-lift p-4 text-[15px] leading-relaxed lg:p-5 ${p.shortfall > 0 ? "!border-gold/60" : ""}`}>
                 {p.shortfall <= 0 ? (
                   <>
-                    <b className="text-jade">Kho hiện tại đủ để đạt mục tiêu.</b> Bán hết {num(d.kpis.stockUnits)} vòng còn lại với mức lãi như đang bán (giá bán ≈ {p.markup.toFixed(2).replace(".", ",")} lần giá vốn) thu thêm khoảng <b>{m(p.stockPotential)}</b>, đủ cho phần còn thiếu {m(p.gap)}.
+                    <b className="text-jade">Kho hiện tại đủ để đạt mục tiêu.</b> Bán hết {num(d.kpis.stockUnits)} vòng còn lại với mức lãi như đang bán (giá bán ≈ {p.markup.toFixed(2).replace(".", ",")} lần giá vốn) thu thêm khoảng <b><CountUp value={p.stockPotential} fmt="vnd" /></b>, đủ cho phần còn thiếu <CountUp value={p.gap} fmt="vnd" />.
                   </>
                 ) : (
                   <>
-                    <b className="text-gold">Chỉ bán hết kho hiện tại thì chưa đủ.</b> {num(d.kpis.stockUnits)} vòng còn lại thu thêm khoảng <b>{m(p.stockPotential)}</b>, vẫn thiếu khoảng <b>{m(p.shortfall)}</b>.
+                    <b className="text-gold">Chỉ bán hết kho hiện tại thì chưa đủ.</b> {num(d.kpis.stockUnits)} vòng còn lại thu thêm khoảng <b><CountUp value={p.stockPotential} fmt="vnd" /></b>, vẫn thiếu khoảng <b><CountUp value={p.shortfall} fmt="vnd" /></b>.
                     <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-ink/80">
                       <li>
-                        Hoặc <b>nhập thêm một lô</b> khoảng {m(p.extraCapital)} vốn và bán kịp trong tháng.
+                        Hoặc <b>nhập thêm một lô</b> khoảng <CountUp value={p.extraCapital} fmt="vnd" /> vốn và bán kịp trong tháng.
                       </li>
                       <li>
-                        Hoặc <b>hạ mục tiêu</b> xuống khoảng {m(p.monthRev + p.stockPotential)} cho sát thực tế.
+                        Hoặc <b>hạ mục tiêu</b> xuống khoảng <CountUp value={p.monthRev + p.stockPotential} fmt="vnd" /> cho sát thực tế.
                       </li>
                     </ul>
                   </>
