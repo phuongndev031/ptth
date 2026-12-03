@@ -10,6 +10,7 @@ const items = [
   { href: "/orders", label: "Đơn hàng", icon: "M5 4h14v16H5zM9 9h6M9 13h6M9 17h3" },
   { href: "/expenses", label: "Chi phí khác", icon: "M3 7h18v12H3zM3 7l3-3h12l3 3M16 13h2" },
   { href: "/batches", label: "Nhập hàng", icon: "M3 8l9-5 9 5v8l-9 5-9-5V8zM3 8l9 5 9-5M12 13v8" },
+  { href: "/insights", label: "Kế hoạch tháng", icon: "M9 18h6M10 21h4M12 3a6 6 0 00-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0012 3z" },
 ];
 
 function Icon({ d }: { d: string }) {
@@ -85,6 +86,9 @@ export function TabBar() {
       </Link>
       <Link href="/batches" className={cls("/batches")}>
         <Icon d={items[3].icon} /> Nhập hàng
+      </Link>
+      <Link href="/insights" className={cls("/insights")}>
+        <Icon d={items[4].icon} /> Kế hoạch
       </Link>
       <NewSaleButton variant="tab" />
     </nav>
