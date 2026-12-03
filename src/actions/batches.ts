@@ -5,6 +5,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { batches, sales } from "@/db/schema";
 import { BATCH_DEFS, diff, logAudit } from "@/lib/audit";
+import { zodErrors, type FormState } from "@/lib/form-state";
 
 const money = z.preprocess(
   (v) => Number(String(v ?? "").replace(/[^\d]/g, "") || 0),
@@ -23,11 +24,11 @@ const schema = z.object({
   note: z.string().trim().max(1000).optional(),
 });
 
-export type BatchState = { error?: string; ok?: boolean; n?: number } | undefined;
+export type BatchState = FormState;
 
 export async function saveBatch(_: BatchState, fd: FormData): Promise<BatchState> {
   const r = schema.safeParse(Object.fromEntries(fd));
-  if (!r.success) return { error: r.error.issues[0].message };
+  if (!r.success) return zodErrors(r.error);
   const d = r.data;
   const row = { ...d, supplier: d.supplier || null, note: d.note || null };
   const id = Number(fd.get("id"));
@@ -36,7 +37,7 @@ export async function saveBatch(_: BatchState, fd: FormData): Promise<BatchState
       .select({ sold: sql<number>`count(*)::int` })
       .from(sales)
       .where(and(eq(sales.batchId, id), isNull(sales.deletedAt)));
-    if (d.quantity < sold) return { error: `Lô này đã bán ${sold} vòng, số lượng không thể nhỏ hơn ${sold}` };
+    if (d.quantity < sold) return { errors: { quantity: `Lô này đã bán ${sold} vòng, số lượng không thể nhỏ hơn ${sold}` } };
     const [old] = await db().select().from(batches).where(and(eq(batches.id, id), isNull(batches.deletedAt)));
     await db().update(batches).set(row).where(and(eq(batches.id, id), isNull(batches.deletedAt)));
     if (old) {

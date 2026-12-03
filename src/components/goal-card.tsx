@@ -4,7 +4,7 @@ import { saveGoal } from "@/actions/settings";
 import { vnd } from "@/lib/format";
 import { CountUp } from "./count-up";
 import { ProgressBar } from "./progress-bar";
-import { Dialog, MoneyInput, SheetForm } from "./sale-dialog";
+import { Dialog, Field, MoneyInput, SheetForm } from "./sale-dialog";
 
 function GoalForm({ goal, onDone }: { goal: number; onDone: () => void }) {
   const [state, action, pending] = useActionState(saveGoal, undefined);
@@ -12,12 +12,12 @@ function GoalForm({ goal, onDone }: { goal: number; onDone: () => void }) {
     if (state?.ok) onDone();
   }, [state, onDone]);
   return (
-    <SheetForm title="Mục tiêu doanh thu tháng" action={action} onClose={onDone} pending={pending} submit="Lưu mục tiêu" error={state?.error}>
-      <div>
+    <SheetForm title="Mục tiêu doanh thu tháng" action={action} onClose={onDone} pending={pending} submit="Lưu mục tiêu" error={state?.error} errors={state?.errors}>
+      <Field name="goal">
         <label className="label">Mục tiêu mỗi tháng (triệu đồng)</label>
         <MoneyInput name="goal" defaultValue={goal || undefined} placeholder="VD: 150" autoFocus />
         <p className="mt-1 text-xs text-muted">Áp dụng cho mọi tháng. Để trống rồi lưu nếu muốn bỏ mục tiêu.</p>
-      </div>
+      </Field>
     </SheetForm>
   );
 }

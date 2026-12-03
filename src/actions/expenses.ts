@@ -6,7 +6,7 @@ import { db } from "@/db";
 import { expenses } from "@/db/schema";
 import { batchName, diff, EXPENSE_DEFS, logAudit, saleName } from "@/lib/audit";
 import { EXPENSE_KINDS } from "@/lib/categories";
-import type { FormState } from "./sales";
+import { zodErrors, type FormState } from "@/lib/form-state";
 
 const schema = z.object({
   spentAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Ngày không hợp lệ"),
@@ -25,7 +25,7 @@ const SHIP_BATCH = "Ship lô hàng về";
 
 export async function saveExpense(_: FormState, fd: FormData): Promise<FormState> {
   const r = schema.safeParse(Object.fromEntries(fd));
-  if (!r.success) return { error: r.error.issues[0].message };
+  if (!r.success) return zodErrors(r.error);
   // Ship lô hàng về thì gắn với lô (không gắn đơn); các loại khác thì ngược lại
   const isShipBatch = r.data.kind === SHIP_BATCH;
   const v = {

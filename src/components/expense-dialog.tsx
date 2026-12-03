@@ -6,7 +6,7 @@ import { EXPENSE_HINT, EXPENSE_KINDS } from "@/lib/categories";
 import { fmtDate, vnd } from "@/lib/format";
 import { useBatches } from "./batch-context";
 import { HistoryButton } from "./history-dialog";
-import { ConfirmDelete, Dialog, MoneyInput, SheetForm } from "./sale-dialog";
+import { ConfirmDelete, Dialog, Field, MoneyInput, SheetForm } from "./sale-dialog";
 import { DatePicker } from "./ui/date-picker";
 import { Select } from "./ui/select";
 
@@ -28,18 +28,18 @@ function ExpenseForm({ expense, sales, onDone }: { expense?: Expense; sales: Sal
   ];
 
   return (
-    <SheetForm title={expense ? "Sửa chi phí" : "Thêm chi phí"} action={action} onClose={onDone} pending={pending} submit="Lưu chi phí" error={state?.error}>
+    <SheetForm title={expense ? "Sửa chi phí" : "Thêm chi phí"} action={action} onClose={onDone} pending={pending} submit="Lưu chi phí" error={state?.error} errors={state?.errors}>
       {expense && <input type="hidden" name="id" value={expense.id} />}
       <input type="hidden" name="kind" value={kind} />
 
-      <div>
+      <Field name="amount">
         <label className="label">Số tiền (triệu đồng)</label>
         <MoneyInput name="amount" defaultValue={expense?.amount} placeholder="0" autoFocus />
-      </div>
-      <div>
+      </Field>
+      <Field name="title">
         <label className="label">Nội dung</label>
         <input className="field" name="title" defaultValue={expense?.title} placeholder="VD: Ship vòng cho chị Lan" />
-      </div>
+      </Field>
       <div>
         <label className="label">Loại chi phí</label>
         <div className="flex flex-wrap gap-2">
@@ -58,10 +58,10 @@ function ExpenseForm({ expense, sales, onDone }: { expense?: Expense; sales: Sal
         </div>
         <p className="mt-1.5 text-xs text-muted">{EXPENSE_HINT[kind]}</p>
       </div>
-      <div>
+      <Field name="spentAt">
         <label className="label">Ngày chi</label>
         <DatePicker name="spentAt" defaultValue={expense?.spentAt ?? todayVN()} />
-      </div>
+      </Field>
       {kind === "Ship lô hàng về" ? (
         <div>
           <label className="label">Ship cho lô nào</label>

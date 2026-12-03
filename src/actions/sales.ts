@@ -6,6 +6,7 @@ import { db } from "@/db";
 import { batches, sales } from "@/db/schema";
 import { batchName, diff, logAudit, SALE_DEFS } from "@/lib/audit";
 import { CATEGORIES } from "@/lib/categories";
+import { zodErrors, type FormState as FS } from "@/lib/form-state";
 
 const money = z.preprocess(
   (v) => Number(String(v ?? "").replace(/[^\d]/g, "") || 0),
@@ -27,42 +28,42 @@ const schema = z.object({
   note: z.string().trim().max(1000).optional(),
 });
 
-export type FormState = { error?: string; ok?: boolean; n?: number } | undefined;
+export type FormState = FS;
 
 export async function saveSale(_: FormState, fd: FormData): Promise<FormState> {
   const r = schema.safeParse(Object.fromEntries(fd));
-  if (!r.success) return { error: r.error.issues[0].message };
+  if (!r.success) return zodErrors(r.error);
   const { payMode, paid: deposit, dueAt, ...d } = r.data;
 
   let paid = d.price;
   if (payMode === "none") paid = 0;
   if (payMode === "deposit") {
-    if (deposit <= 0) return { error: "Nhập số tiền khách đã cọc" };
-    if (deposit >= d.price) return { error: "Tiền cọc phải nhỏ hơn giá bán (nếu đã trả đủ, chọn “Thu đủ”)" };
+    if (deposit <= 0) return { errors: { paid: "Nhập số tiền khách đã cọc" } };
+    if (deposit >= d.price) return { errors: { paid: "Tiền cọc phải nhỏ hơn giá bán (nếu đã trả đủ, chọn “Thu đủ”)" } };
     paid = deposit;
   }
-  if (dueAt && !isoDate.test(dueAt)) return { error: "Ngày hẹn thu không hợp lệ" };
+  if (dueAt && !isoDate.test(dueAt)) return { errors: { dueAt: "Ngày hẹn thu không hợp lệ" } };
 
   // Lô hàng: bắt buộc chọn ("none" = không thuộc lô)
   const rawBatch = String(fd.get("batchId") ?? "");
   const id = Number(fd.get("id"));
   let batchId: number | null = null;
   // Đơn bán hộ là hàng của chủ shop, không thuộc lô nhập của mình
-  if (!d.consigned && !rawBatch) return { error: "Chọn lô hàng (hoặc “Không thuộc lô”)" };
+  if (!d.consigned && !rawBatch) return { errors: { batchId: "Chọn lô hàng (hoặc “Không thuộc lô”)" } };
   if (!d.consigned && rawBatch !== "none") {
     batchId = Number(rawBatch);
-    if (!Number.isInteger(batchId) || batchId <= 0) return { error: "Lô hàng không hợp lệ" };
+    if (!Number.isInteger(batchId) || batchId <= 0) return { errors: { batchId: "Lô hàng không hợp lệ" } };
     const [b] = await db()
       .select({ quantity: batches.quantity })
       .from(batches)
       .where(and(eq(batches.id, batchId), isNull(batches.deletedAt)));
-    if (!b) return { error: "Lô hàng không tồn tại" };
+    if (!b) return { errors: { batchId: "Lô hàng không tồn tại" } };
     // số vòng đã bán từ lô, không tính chính đơn đang sửa
     const [{ sold }] = await db()
       .select({ sold: sql<number>`count(*)::int` })
       .from(sales)
       .where(and(eq(sales.batchId, batchId), isNull(sales.deletedAt), id ? ne(sales.id, id) : undefined));
-    if (sold >= b.quantity) return { error: "Lô này đã bán hết, hãy chọn lô khác" };
+    if (sold >= b.quantity) return { errors: { batchId: "Lô này đã bán hết, hãy chọn lô khác" } };
   }
 
   const row = {
@@ -95,7 +96,7 @@ export async function collectPayment(_: FormState, fd: FormData): Promise<FormSt
   const id = Number(fd.get("id"));
   const amount = Number(String(fd.get("amount") ?? "").replace(/[^\d]/g, "") || 0);
   if (!id) return { error: "Thiếu đơn hàng" };
-  if (amount <= 0) return { error: "Nhập số tiền khách trả" };
+  if (amount <= 0) return { errors: { amount: "Nhập số tiền khách trả" } };
   const [old] = await db().select().from(sales).where(and(eq(sales.id, id), isNull(sales.deletedAt)));
   // cộng dồn, không vượt quá giá bán; thu đủ thì bỏ ngày hẹn
   await db()

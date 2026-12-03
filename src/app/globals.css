@@ -163,6 +163,19 @@ textarea.field {
   border-color: var(--jade);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--jade) 22%, transparent);
 }
+/* Ô nhập bị server từ chối: viền đỏ + chữ lỗi ngay dưới ô (bọc bằng <Field>) */
+[data-invalid] .field,
+[data-invalid] .field:focus {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 18%, transparent);
+}
+[data-invalid] .label { color: var(--danger); }
+.field-error {
+  margin-top: 6px;
+  font-size: 0.8rem;
+  line-height: 1.35;
+  color: var(--danger);
+}
 .label {
   display: block;
   margin-bottom: 6px;

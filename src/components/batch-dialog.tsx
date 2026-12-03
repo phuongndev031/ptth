@@ -4,7 +4,7 @@ import { deleteBatch, saveBatch } from "@/actions/batches";
 import type { BatchRow } from "@/lib/queries";
 import { fmtDate, vnd } from "@/lib/format";
 import { HistoryButton } from "./history-dialog";
-import { ConfirmDelete, Dialog, MoneyInput, SheetForm } from "./sale-dialog";
+import { ConfirmDelete, Dialog, Field, MoneyInput, SheetForm } from "./sale-dialog";
 import { DatePicker } from "./ui/date-picker";
 
 const todayVN = () => new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
@@ -15,26 +15,26 @@ function BatchForm({ batch, onDone }: { batch?: BatchRow; onDone: () => void }) 
     if (state?.ok) onDone();
   }, [state, onDone]);
   return (
-    <SheetForm title={batch ? "Sửa lô hàng" : "Nhập lô hàng"} action={action} onClose={onDone} pending={pending} submit="Lưu lô hàng" error={state?.error}>
+    <SheetForm title={batch ? "Sửa lô hàng" : "Nhập lô hàng"} action={action} onClose={onDone} pending={pending} submit="Lưu lô hàng" error={state?.error} errors={state?.errors}>
       {batch && <input type="hidden" name="id" value={batch.id} />}
-      <div>
+      <Field name="name">
         <label className="label">Tên / mã lô</label>
         <input className="field" name="name" defaultValue={batch?.name} placeholder="VD: Lô T12-01" autoFocus />
-      </div>
+      </Field>
       <div className="grid grid-cols-2 gap-3">
-        <div>
+        <Field name="totalCost">
           <label className="label">Tổng tiền nhập (triệu đồng)</label>
           <MoneyInput name="totalCost" defaultValue={batch?.totalCost} placeholder="0" />
-        </div>
-        <div>
+        </Field>
+        <Field name="quantity">
           <label className="label">Số lượng vòng</label>
           <input className="field" name="quantity" inputMode="numeric" defaultValue={batch?.quantity} placeholder="0" />
-        </div>
+        </Field>
       </div>
-      <div>
+      <Field name="importedAt">
         <label className="label">Ngày nhập</label>
         <DatePicker name="importedAt" defaultValue={batch?.importedAt ?? todayVN()} />
-      </div>
+      </Field>
       <div>
         <label className="label">Nhà cung cấp (không bắt buộc)</label>
         <input className="field" name="supplier" defaultValue={batch?.supplier ?? ""} />

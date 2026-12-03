@@ -1,5 +1,5 @@
 "use client";
-import { startTransition, useActionState, useEffect, useRef, useState, useTransition } from "react";
+import { createContext, startTransition, useActionState, useContext, useEffect, useRef, useState, useTransition } from "react";
 import { collectPayment, deleteSale, saveSale } from "@/actions/sales";
 import { CATEGORIES } from "@/lib/categories";
 import { owed, payStatus } from "@/lib/debt";
@@ -56,6 +56,26 @@ export function MoneyInput({ name, defaultValue, autoFocus, ...rest }: { name: s
   );
 }
 
+type FieldCtxValue = { errors: Record<string, string>; clear: (name: string) => void };
+const FieldCtx = createContext<FieldCtxValue>({ errors: {}, clear: () => {} });
+
+/** Bọc một ô nhập (nhãn + input): khi server báo lỗi cho ô `name` thì viền đỏ + hiện chữ lỗi ngay dưới ô; sửa ô là hết đỏ */
+export function Field({ name, children }: { name: string; children: React.ReactNode }) {
+  const c = useContext(FieldCtx);
+  const msg = c.errors[name];
+  const clear = () => msg && c.clear(name);
+  return (
+    <div data-invalid={msg ? "" : undefined} onInput={clear} onClick={clear}>
+      {children}
+      {msg && (
+        <p role="alert" className="field-error">
+          {msg}
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** Khung form dùng chung cho mọi modal: tiêu đề + nút đóng cố định trên, nội dung cuộn, nút hành động cố định dưới */
 export function SheetForm({
   title,
@@ -65,6 +85,7 @@ export function SheetForm({
   submit,
   pendingLabel = "Đang lưu…",
   error,
+  errors,
   children,
 }: {
   title: string;
@@ -74,14 +95,33 @@ export function SheetForm({
   submit: string;
   pendingLabel?: string;
   error?: string;
+  /** lỗi theo từng ô: tên ô → thông báo (hiện viền đỏ + chữ dưới ô, bọc ô bằng <Field name=…>) */
+  errors?: Record<string, string>;
   children: React.ReactNode;
 }) {
+  const formRef = useRef<HTMLFormElement>(null);
+  const [cleared, setCleared] = useState<string[]>([]);
+  const shown: Record<string, string> = {};
+  for (const [k, v] of Object.entries(errors ?? {})) if (!cleared.includes(k)) shown[k] = v;
+  const ctx: FieldCtxValue = { errors: shown, clear: (k) => setCleared((c) => (c.includes(k) ? c : [...c, k])) };
+
+  // Sau mỗi lần lưu bị từ chối: cuộn tới và focus ô lỗi đầu tiên
+  useEffect(() => {
+    if (pending || !errors || !Object.keys(errors).length) return;
+    const box = formRef.current?.querySelector<HTMLElement>("[data-invalid]");
+    box?.scrollIntoView({ block: "center", behavior: "smooth" });
+    box?.querySelector<HTMLElement>("input:not([type=hidden]), textarea, button")?.focus({ preventScroll: true });
+  }, [pending, errors]);
+
   return (
     // Gửi bằng onSubmit (không dùng form action) để khi server báo lỗi, React không xoá sạch các ô đã nhập
     <form
+      ref={formRef}
+      noValidate
       onSubmit={(e) => {
         e.preventDefault();
         const fd = new FormData(e.currentTarget);
+        setCleared([]);
         startTransition(() => action(fd));
       }}
       className="sheet-form"
@@ -96,7 +136,7 @@ export function SheetForm({
         </button>
       </header>
       <div className="sheet-body">
-        {children}
+        <FieldCtx.Provider value={ctx}>{children}</FieldCtx.Provider>
         {error && <p className="text-sm text-danger">{error}</p>}
       </div>
       <footer className="sheet-foot">
@@ -123,7 +163,7 @@ function SaleForm({ sale, onDone }: { sale?: Sale; onDone: () => void }) {
   }, [state, onDone]);
 
   return (
-    <SheetForm title={sale ? "Sửa đơn bán" : "Bán hàng"} action={action} onClose={onDone} pending={pending} submit="Lưu đơn" error={state?.error}>
+    <SheetForm title={sale ? "Sửa đơn bán" : "Bán hàng"} action={action} onClose={onDone} pending={pending} submit="Lưu đơn" error={state?.error} errors={state?.errors}>
       {sale && <input type="hidden" name="id" value={sale.id} />}
       <input type="hidden" name="category" value={cat} />
       <input type="hidden" name="consigned" value={consigned ? "1" : "0"} />
@@ -154,14 +194,14 @@ function SaleForm({ sale, onDone }: { sale?: Sale; onDone: () => void }) {
         </div>
       )}
 
-      <div>
+      <Field name="price">
         <label className="label">Giá bán (triệu đồng)</label>
         <MoneyInput name="price" defaultValue={sale?.price} placeholder="0" autoFocus />
-      </div>
-      <div>
+      </Field>
+      <Field name="itemName">
         <label className="label">Sản phẩm</label>
         <input className="field" name="itemName" defaultValue={sale?.itemName} placeholder="VD: Vòng tay phỉ thúy băng chủng" />
-      </div>
+      </Field>
       <div>
         <label className="label">Loại</label>
         <div className="flex flex-wrap gap-2">
@@ -180,7 +220,7 @@ function SaleForm({ sale, onDone }: { sale?: Sale; onDone: () => void }) {
         </div>
       </div>
       {!consigned && (
-      <div>
+      <Field name="batchId">
         <label className="label">Bán từ lô hàng</label>
         <Select
           name="batchId"
@@ -193,17 +233,17 @@ function SaleForm({ sale, onDone }: { sale?: Sale; onDone: () => void }) {
               .map((b) => ({ value: String(b.id), label: `${b.name} · ${fmtDate(b.importedAt)} · còn ${b.remaining}/${b.quantity}` })),
           ]}
         />
-      </div>
+      </Field>
       )}
       <div className="grid grid-cols-2 gap-3">
-        <div>
+        <Field name="cost">
           <label className="label">{consigned ? "Giá thu lại" : "Giá vốn (triệu đồng)"}</label>
           <MoneyInput name="cost" defaultValue={sale?.cost} placeholder="0" />
-        </div>
-        <div>
+        </Field>
+        <Field name="soldAt">
           <label className="label">Ngày bán</label>
           <DatePicker name="soldAt" defaultValue={sale?.soldAt ?? todayVN()} />
-        </div>
+        </Field>
       </div>
       <div className="space-y-3 rounded-2xl border border-line bg-bg/50 p-3.5">
         <input type="hidden" name="payMode" value={mode} />
@@ -233,16 +273,16 @@ function SaleForm({ sale, onDone }: { sale?: Sale; onDone: () => void }) {
           </div>
         </div>
         {mode === "deposit" && (
-          <div>
+          <Field name="paid">
             <label className="label">Số tiền đã cọc (triệu đồng)</label>
             <MoneyInput name="paid" defaultValue={st === "partial" ? sale?.paid : undefined} placeholder="0" />
-          </div>
+          </Field>
         )}
         {mode !== "full" && (
-          <div>
+          <Field name="dueAt">
             <label className="label">Hẹn thu nốt ngày (không bắt buộc)</label>
             <DatePicker name="dueAt" defaultValue={sale?.dueAt ?? ""} />
-          </div>
+          </Field>
         )}
       </div>
       <div>
@@ -311,7 +351,7 @@ function CollectForm({ sale, onDone }: { sale: Sale; onDone: () => void }) {
   }, [state, onDone]);
   const left = owed(sale.price, sale.paid);
   return (
-    <SheetForm title="Thu tiền" action={action} onClose={onDone} pending={pending} submit="Xác nhận đã thu" error={state?.error}>
+    <SheetForm title="Thu tiền" action={action} onClose={onDone} pending={pending} submit="Xác nhận đã thu" error={state?.error} errors={state?.errors}>
       <input type="hidden" name="id" value={sale.id} />
       <div className="rounded-2xl border border-line bg-bg/60 p-3.5 text-sm">
         <p className="font-medium">{sale.itemName}</p>
@@ -320,11 +360,11 @@ function CollectForm({ sale, onDone }: { sale: Sale; onDone: () => void }) {
         </p>
         <p className="tnum mt-1 font-semibold text-rose">Còn nợ {vnd(left)}</p>
       </div>
-      <div>
+      <Field name="amount">
         <label className="label">Khách trả lần này (triệu đồng)</label>
         <MoneyInput name="amount" defaultValue={left} placeholder="0" autoFocus />
         <p className="mt-1 text-xs text-muted">Mặc định là số còn nợ. Nhập nhỏ hơn nếu khách trả thêm một phần.</p>
-      </div>
+      </Field>
     </SheetForm>
   );
 }
