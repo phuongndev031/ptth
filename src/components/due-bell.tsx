@@ -3,12 +3,12 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { fmtDate, short, vnd } from "@/lib/format";
 
-export type DueItem = { id: number; itemName: string; customer: string | null; dueAt: string; owed: number; days: number };
+export type DueItem = { id: number; itemName: string; customer: string | null; dueAt: string | null; owed: number; days: number | null };
 
-const when = (d: number) => (d < 0 ? `Quá hạn ${-d} ngày` : d === 0 ? "Hôm nay" : `Còn ${d} ngày`);
+const when = (d: number | null) => (d === null ? "Chưa hẹn ngày" : d < 0 ? `Quá hạn ${-d} ngày` : d === 0 ? "Hôm nay" : `Còn ${d} ngày`);
 
 function Row({ it, onGo }: { it: DueItem; onGo: () => void }) {
-  const late = it.days < 0;
+  const late = it.days !== null && it.days < 0;
   return (
     <li>
       <Link href={`/orders?status=debt&id=${it.id}`} onClick={onGo} className="bell-row">
@@ -16,11 +16,12 @@ function Row({ it, onGo }: { it: DueItem; onGo: () => void }) {
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-medium">{it.itemName}</span>
           <span className="block truncate text-xs text-muted">
-            {it.customer ? `${it.customer} · ` : ""}hẹn {fmtDate(it.dueAt).slice(0, 5)}
+            {it.customer ? `${it.customer}` : "Khách lẻ"}
+            {it.dueAt ? ` · hẹn ${fmtDate(it.dueAt).slice(0, 5)}` : ""}
           </span>
         </span>
         <span className="shrink-0 text-right">
-          <span className={`tnum block text-sm font-semibold ${late ? "text-rose" : ""}`}>{short(it.owed)} ₫</span>
+          <span className={`tnum block text-sm font-semibold ${late ? "text-rose" : ""}`}>{vnd(it.owed)}</span>
           <span className={`block text-xs ${late ? "font-semibold text-rose" : "text-muted"}`}>{when(it.days)}</span>
         </span>
       </Link>
@@ -29,13 +30,14 @@ function Row({ it, onGo }: { it: DueItem; onGo: () => void }) {
 }
 
 /**
- * Chuông nổi góc dưới bên phải: nhắc các khoản nợ quá hạn (tất cả) và sắp đến hạn (trong 3 ngày tới).
+ * Chuông nổi góc dưới bên phải: toàn bộ khoản nợ chưa thu, chia nhóm quá hạn / sắp đến hạn (3 ngày tới) / còn lại.
  */
 export function DueBell({ items }: { items: DueItem[] }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
-  const late = items.filter((i) => i.days < 0);
-  const soon = items.filter((i) => i.days >= 0);
+  const late = items.filter((i) => i.days !== null && i.days < 0);
+  const soon = items.filter((i) => i.days !== null && i.days >= 0 && i.days <= 3);
+  const later = items.filter((i) => i.days === null || i.days > 3);
   const total = items.reduce((s, i) => s + i.owed, 0);
 
   useEffect(() => {
@@ -64,9 +66,7 @@ export function DueBell({ items }: { items: DueItem[] }) {
           <div className="bell-scroll">
             {items.length === 0 ? (
               <p className="px-4 pb-6 pt-3 text-center text-sm text-muted">
-                Không có khoản nào quá hạn
-                <br />
-                hoặc sắp đến hạn trong 3 ngày tới.
+                Không có khoản nợ nào chưa thu.
               </p>
             ) : (
               <>
@@ -80,6 +80,12 @@ export function DueBell({ items }: { items: DueItem[] }) {
                   <section>
                     <p className="bell-h">Sắp đến hạn (3 ngày tới) · {soon.length}</p>
                     <ul>{soon.map((i) => <Row key={i.id} it={i} onGo={close} />)}</ul>
+                  </section>
+                )}
+                {later.length > 0 && (
+                  <section>
+                    <p className="bell-h">Các khoản còn lại · {later.length}</p>
+                    <ul>{later.map((i) => <Row key={i.id} it={i} onGo={close} />)}</ul>
                   </section>
                 )}
               </>

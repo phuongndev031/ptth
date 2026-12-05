@@ -13,6 +13,7 @@ export function usePopover(
   trigger: RefObject<HTMLElement | null>,
   pop: RefObject<HTMLElement | null>,
   minWidth = 0,
+  align: "left" | "right" = "left",
 ) {
   const [pos, setPos] = useState<Pos>(null);
 
@@ -24,10 +25,11 @@ export function usePopover(
     const width = Math.max(r.width, minWidth);
     const below = window.innerHeight - r.bottom - 12;
     const above = h > 0 && below < h && r.top > below;
-    const left = Math.min(Math.max(8, r.left), Math.max(8, window.innerWidth - width - 8));
+    const want = align === "right" ? r.right - width : r.left; // căn mép phải nút, xổ sang trái
+    const left = Math.min(Math.max(8, want), Math.max(8, window.innerWidth - width - 8));
     const top = above ? Math.max(8, r.top - h - 8) : r.bottom + 8;
     setPos({ top, left, width, above });
-  }, [trigger, pop, minWidth]);
+  }, [trigger, pop, minWidth, align]);
 
   useLayoutEffect(() => {
     if (!open) {
@@ -57,12 +59,17 @@ export function usePopover(
     document.addEventListener("pointerdown", onDown);
     document.addEventListener("keydown", onKey, true);
     window.addEventListener("resize", measure);
-    window.addEventListener("scroll", measure, true);
+    // Cuộn bên trong chính popover (danh sách chọn) không được làm đo lại vị trí
+    const onScroll = (e: Event) => {
+      if (pop.current && e.target instanceof Node && pop.current.contains(e.target)) return;
+      measure();
+    };
+    window.addEventListener("scroll", onScroll, true);
     return () => {
       document.removeEventListener("pointerdown", onDown);
       document.removeEventListener("keydown", onKey, true);
       window.removeEventListener("resize", measure);
-      window.removeEventListener("scroll", measure, true);
+      window.removeEventListener("scroll", onScroll, true);
     };
   }, [open, close, measure, trigger, pop]);
 

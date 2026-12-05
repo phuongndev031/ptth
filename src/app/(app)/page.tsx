@@ -6,21 +6,27 @@ import { SaleRowActions } from "@/components/sale-dialog";
 import { GoalCard } from "@/components/goal-card";
 import { CategoryChart, RevenueChart } from "@/components/charts";
 import { PeriodFilter } from "@/components/period-filter";
+import { BatchFilter } from "@/components/batch-filter";
 import { fmtDate, num, short, vnd } from "@/lib/format";
 import { resolvePeriod, todayVN } from "@/lib/period";
-import { expensesBySale, getByCategory, getConsigned, getDebt, getDueAlerts, getGoal, getSeries, getSummary, listSales, revenueBetween } from "@/lib/queries";
+import { expensesBySale, getByCategory, getConsigned, getDebt, getDueAlerts, getGoal, getSeries, getSummary, listBatches, listSales, revenueBetween } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
 
-export default async function Dashboard({ searchParams }: { searchParams: Promise<{ p?: string; from?: string; to?: string }> }) {
+export default async function Dashboard({ searchParams }: { searchParams: Promise<{ p?: string; from?: string; to?: string; b?: string }> }) {
   const sp = await searchParams;
   const { key, from, to, days } = resolvePeriod(sp);
+  const allBatches = await listBatches();
+  // ?b=1,3 → chỉ giữ các lô còn tồn tại
+  const picked = [...new Set((sp.b ?? "").split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0))].filter((id) =>
+    allBatches.some((x) => x.id === id),
+  );
   const [sum, series, cats, recent, cons] = await Promise.all([
-    getSummary(from, to),
-    getSeries(from, to, days),
-    getByCategory(from, to),
-    listSales({ from, to, limit: 6 }),
-    getConsigned(from, to),
+    getSummary(from, to, picked),
+    getSeries(from, to, days, picked),
+    getByCategory(from, to, picked),
+    listSales({ from, to, limit: 6, batches: picked }),
+    getConsigned(from, to, picked),
   ]);
   const linked = await expensesBySale(recent.map((r) => r.id));
   const today = todayVN();
@@ -46,7 +52,17 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
             Từ {fmtDate(from)} đến {fmtDate(to)}
           </p>
         </div>
-        <PeriodFilter base="/" current={key} from={from} to={to} />
+        <div className="flex items-start gap-2.5">
+          <div className="min-w-0 flex-1">
+            <PeriodFilter base="/" current={key} from={from} to={to} extra={{ b: picked.join(",") }} />
+          </div>
+          <BatchFilter
+            base="/"
+            params={{ p: key, from: key === "custom" ? from : undefined, to: key === "custom" ? to : undefined }}
+            options={allBatches.map((x) => ({ id: x.id, label: `${x.name} · ${fmtDate(x.importedAt)}` }))}
+            selected={picked}
+          />
+        </div>
       </header>
 
       {/* KPI */}

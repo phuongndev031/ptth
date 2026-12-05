@@ -6,12 +6,12 @@ import { JadeLogo } from "@/components/jade-logo";
 import { Sidebar, TabBar } from "@/components/nav";
 import { UserMenu } from "@/components/user-menu";
 import { todayVN } from "@/lib/period";
-import { batchOptions, getDueAlerts } from "@/lib/queries";
+import { batchOptions, getAllDebts } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  const [due, batches] = await Promise.all([getDueAlerts(todayVN()).catch(() => []), batchOptions().catch(() => [])]);
+  const [due, batches] = await Promise.all([getAllDebts(todayVN()).catch(() => []), batchOptions().catch(() => [])]);
   return (
     <BatchProvider options={batches}>
       <Suspense fallback={null}>

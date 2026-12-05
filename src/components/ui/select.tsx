@@ -49,11 +49,15 @@ export function Select({
     btn.current?.focus();
   };
 
-  // giữ mục đang chọn trong tầm nhìn
+  // giữ mục đang chọn trong tầm nhìn: chỉ khi mở hoặc đổi bằng bàn phím
+  // (không phụ thuộc vị trí popover, nếu không mỗi lần cuộn tay sẽ bị kéo ngược lại)
+  const [tick, setTick] = useState(0);
+  const shown = !!pos;
   useEffect(() => {
-    if (!open) return;
+    if (!open || !shown) return;
     pop.current?.querySelector<HTMLElement>(`[data-i="${active}"]`)?.scrollIntoView({ block: "nearest" });
-  }, [active, open, pos]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, shown, tick]);
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (!open) {
@@ -64,10 +68,10 @@ export function Select({
       return;
     }
     const last = options.length - 1;
-    if (e.key === "ArrowDown") (e.preventDefault(), setActive((a) => Math.min(last, a + 1)));
-    else if (e.key === "ArrowUp") (e.preventDefault(), setActive((a) => Math.max(0, a - 1)));
-    else if (e.key === "Home") (e.preventDefault(), setActive(0));
-    else if (e.key === "End") (e.preventDefault(), setActive(last));
+    if (e.key === "ArrowDown") (e.preventDefault(), setActive((a) => Math.min(last, a + 1)), setTick((t) => t + 1));
+    else if (e.key === "ArrowUp") (e.preventDefault(), setActive((a) => Math.max(0, a - 1)), setTick((t) => t + 1));
+    else if (e.key === "Home") (e.preventDefault(), setActive(0), setTick((t) => t + 1));
+    else if (e.key === "End") (e.preventDefault(), setActive(last), setTick((t) => t + 1));
     else if (e.key === "Enter" || e.key === " ") (e.preventDefault(), pick(active));
     else if (e.key === "Tab") setOpen(false);
   };
@@ -116,7 +120,7 @@ export function Select({
             visibility: pos ? "visible" : "hidden",
           }}
         >
-          <div className="max-h-80 overflow-y-auto p-1.5">
+          <div className="select-list p-1.5">
             {options.map((o, i) => {
               const selected = o.value === val;
               return (

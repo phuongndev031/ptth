@@ -27,13 +27,17 @@ export function resolvePeriod(sp: { p?: string; from?: string; to?: string }) {
   const t = parse(today);
   let from = today;
   let to = today;
+  // Tuần / tháng / năm lấy trọn kỳ (từ ngày đầu đến ngày cuối kỳ), không dừng ở hôm nay
   if (key === "week") {
     const dow = (t.getUTCDay() + 6) % 7; // Thứ 2 = 0
     from = iso(new Date(t.getTime() - dow * 86400_000));
+    to = iso(new Date(t.getTime() + (6 - dow) * 86400_000)); // Chủ nhật
   } else if (key === "month") {
     from = today.slice(0, 8) + "01";
+    to = iso(new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0))); // ngày cuối tháng
   } else if (key === "year") {
     from = today.slice(0, 4) + "-01-01";
+    to = today.slice(0, 4) + "-12-31";
   } else if (key === "custom") {
     from = valid(sp.from) ? sp.from! : today.slice(0, 8) + "01";
     to = valid(sp.to) ? sp.to! : today;

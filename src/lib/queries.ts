@@ -2,8 +2,20 @@ import { and, desc, eq, gte, ilike, inArray, isNull, lte, or, sql } from "drizzl
 import { db } from "@/db";
 import { batches, expenses, sales, settings } from "@/db/schema";
 
-const range = (from: string, to: string) => and(gte(sales.soldAt, from), lte(sales.soldAt, to), isNull(sales.deletedAt));
-const xrange = (from: string, to: string) => and(gte(expenses.spentAt, from), lte(expenses.spentAt, to), isNull(expenses.deletedAt));
+/** Lọc theo lô hàng (nhiều lô); rỗng/undefined = tất cả */
+export type BatchScope = number[] | undefined;
+const range = (from: string, to: string, b?: BatchScope) =>
+  and(gte(sales.soldAt, from), lte(sales.soldAt, to), isNull(sales.deletedAt), b?.length ? inArray(sales.batchId, b) : undefined);
+/** Chi phí thuộc các lô: gắn thẳng vào lô, hoặc gắn với đơn thuộc lô đó */
+const xrange = (from: string, to: string, b?: BatchScope) =>
+  and(
+    gte(expenses.spentAt, from),
+    lte(expenses.spentAt, to),
+    isNull(expenses.deletedAt),
+    b?.length
+      ? or(inArray(expenses.batchId, b), sql`${expenses.saleId} in (select id from sales where batch_id in (${sql.join(b.map((i) => sql`${i}`), sql`, `)}))`)
+      : undefined,
+  );
 
 /** Doanh thu ghi nhận: đơn bán hộ chỉ tính phần chênh (giá bán − giá chủ shop lấy lại) */
 const REV = sql`case when ${sales.consigned} then ${sales.price} - ${sales.cost} else ${sales.price} end`;
@@ -15,7 +27,7 @@ export type SaleKind = "own" | "consigned";
 const kindCond = (k?: SaleKind) => (k === "own" ? eq(sales.consigned, false) : k === "consigned" ? eq(sales.consigned, true) : undefined);
 
 /** Tổng hợp đơn bán hộ trong kỳ */
-export async function getConsigned(from: string, to: string) {
+export async function getConsigned(from: string, to: string, b?: BatchScope) {
   const [r] = await db()
     .select({
       count: sql<number>`count(*)::int`,
@@ -23,21 +35,21 @@ export async function getConsigned(from: string, to: string) {
       payOwner: sql<number>`coalesce(sum(${sales.cost}),0)::float8`,
     })
     .from(sales)
-    .where(and(range(from, to), eq(sales.consigned, true)));
+    .where(and(range(from, to, b), eq(sales.consigned, true)));
   return { ...r, share: r.sold - r.payOwner };
 }
 
 /** Tổng chi phí khác trong kỳ */
-export async function getExpenseTotal(from: string, to: string) {
+export async function getExpenseTotal(from: string, to: string, b?: BatchScope) {
   const [r] = await db()
     .select({ total: sql<number>`coalesce(sum(${expenses.amount}),0)::float8` })
     .from(expenses)
-    .where(xrange(from, to));
+    .where(xrange(from, to, b));
   return r.total;
 }
 
 /** Lợi nhuận ròng = doanh thu − giá vốn − chi phí khác */
-export async function getSummary(from: string, to: string) {
+export async function getSummary(from: string, to: string, b?: BatchScope) {
   const [[r], extra] = await Promise.all([
     db()
       .select({
@@ -46,8 +58,8 @@ export async function getSummary(from: string, to: string) {
         count: sql<number>`count(*)::int`,
       })
       .from(sales)
-      .where(range(from, to)),
-    getExpenseTotal(from, to),
+      .where(range(from, to, b)),
+    getExpenseTotal(from, to, b),
   ]);
   return {
     ...r,
@@ -57,7 +69,7 @@ export async function getSummary(from: string, to: string) {
   };
 }
 
-export async function getSeries(from: string, to: string, days: number) {
+export async function getSeries(from: string, to: string, days: number, b?: BatchScope) {
   const byMonth = days > 62;
   const key = byMonth
     ? sql<string>`to_char(${sales.soldAt}, 'YYYY-MM')`
@@ -73,13 +85,13 @@ export async function getSeries(from: string, to: string, days: number) {
         profit: sql<number>`sum(${sales.price} - ${sales.cost})::float8`,
       })
       .from(sales)
-      .where(range(from, to))
+      .where(range(from, to, b))
       .groupBy(key)
       .orderBy(key),
     db()
       .select({ k: xkey, total: sql<number>`sum(${expenses.amount})::float8` })
       .from(expenses)
-      .where(xrange(from, to))
+      .where(xrange(from, to, b))
       .groupBy(xkey),
   ]);
   const map = new Map(rows.map((r) => [r.k, { ...r }]));
@@ -107,14 +119,14 @@ export async function getSeries(from: string, to: string, days: number) {
   return out;
 }
 
-export async function getByCategory(from: string, to: string) {
+export async function getByCategory(from: string, to: string, b?: BatchScope) {
   return db()
     .select({
       name: sales.category,
       value: sql<number>`sum(${REV})::float8`,
     })
     .from(sales)
-    .where(range(from, to))
+    .where(range(from, to, b))
     .groupBy(sales.category)
     .orderBy(desc(sql`sum(${REV})`));
 }
@@ -127,10 +139,11 @@ export async function listSales(o: {
   debt?: boolean;
   id?: number;
   kind?: SaleKind;
+  batches?: number[];
   limit?: number;
   offset?: number;
 }) {
-  const conds = [range(o.from, o.to), kindCond(o.kind)];
+  const conds = [range(o.from, o.to, o.batches), kindCond(o.kind)];
   if (o.category) conds.push(eq(sales.category, o.category));
   if (o.debt) conds.push(sql`${sales.paid} < ${sales.price}`);
   if (o.id) conds.push(eq(sales.id, o.id));
@@ -282,6 +295,30 @@ export async function getDueAlerts(today: string, soonDays = 3) {
     owed: r.owed,
     // âm = đã quá hạn bao nhiêu ngày; 0 = hôm nay; dương = còn bao nhiêu ngày
     days: Math.round((new Date(`${r.dueAt}T00:00:00Z`).getTime() - t) / 86400_000),
+  }));
+}
+
+/** Toàn bộ khoản nợ chưa thu (kể cả chưa hẹn ngày) cho chuông nhắc nợ; dueAt/days = null nếu không hẹn ngày */
+export async function getAllDebts(today: string) {
+  const rows = await db()
+    .select({
+      id: sales.id,
+      itemName: sales.itemName,
+      customer: sales.customer,
+      dueAt: sales.dueAt,
+      owed: sql<number>`(${sales.price} - ${sales.paid})::float8`,
+    })
+    .from(sales)
+    .where(and(sql`${sales.paid} < ${sales.price}`, isNull(sales.deletedAt)))
+    .orderBy(sql`${sales.dueAt} asc nulls last`, sales.id);
+  const t = new Date(`${today}T00:00:00Z`).getTime();
+  return rows.map((r) => ({
+    id: r.id,
+    itemName: r.itemName,
+    customer: r.customer,
+    dueAt: r.dueAt,
+    owed: r.owed,
+    days: r.dueAt ? Math.round((new Date(`${r.dueAt}T00:00:00Z`).getTime() - t) / 86400_000) : null,
   }));
 }
 

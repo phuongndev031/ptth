@@ -72,23 +72,47 @@ export default async function Batches({ searchParams }: { searchParams: Promise<
             const low = !out && b.remaining <= Math.max(1, Math.floor(b.quantity * 0.2));
             return (
               <ClickRow key={b.id} className="order-row grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-4 lg:px-5">
-                <div className="min-w-0">
+                <div className="col-span-2 min-w-0 md:col-span-1">
                   <p className="truncate font-medium leading-snug">
                     {b.name} <span className="font-normal text-muted">· {fmtDate(b.importedAt)}</span>
                   </p>
                   {(b.supplier || b.note) && (
                     <p className="truncate text-xs text-muted">{[b.supplier, b.note].filter(Boolean).join(" · ")}</p>
                   )}
-                  <div className="mt-2.5 flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-                    <div className="w-full flex-1">
+                  {/* thanh tiến độ + trạng thái luôn nằm trên 1 dòng */}
+                  <div className="mt-2.5 flex items-center gap-3">
+                    <div className="min-w-0 flex-1">
                       <ProgressBar pct={pct} label={`Đã bán ${b.sold}/${b.quantity}`} />
                     </div>
-                    <p className={`tnum shrink-0 text-xs font-medium ${out ? "text-rose" : low ? "text-gold" : "text-muted"}`}>
-                      {out ? "Hết hàng" : low ? `Sắp hết · còn ${b.remaining}` : `Còn ${b.remaining}`} · đã bán {b.sold}/{b.quantity}
+                    <p className={`tnum shrink-0 whitespace-nowrap text-xs font-medium ${out ? "text-rose" : low ? "text-gold" : "text-muted"}`}>
+                      {out ? "Hết hàng" : low ? `Sắp hết · còn ${b.remaining}` : `Còn ${b.remaining}`} · bán {b.sold}/{b.quantity}
                     </p>
                   </div>
                 </div>
-                <div className="text-right">
+
+                {/* Điện thoại: mỗi số liệu một dòng (nhãn trái, số phải), không xuống dòng */}
+                <dl className="col-span-2 space-y-1 border-t border-line/60 pt-2.5 text-xs md:hidden">
+                  <div className="flex items-baseline justify-between gap-3 whitespace-nowrap">
+                    <dt className="text-muted">Tổng vốn</dt>
+                    <dd className="tnum text-sm font-semibold">{vnd(b.totalCost + b.shipCost)}</dd>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-3 whitespace-nowrap">
+                    <dt className="text-muted">Nhập + ship</dt>
+                    <dd className="tnum">
+                      {vnd(b.totalCost)} + <span className="font-medium text-rose">{b.shipCost > 0 ? vnd(b.shipCost) : "chưa có ship"}</span>
+                    </dd>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-3 whitespace-nowrap">
+                    <dt className="text-muted">TB mỗi vòng</dt>
+                    <dd className="tnum">{vnd(b.unitCost)}</dd>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-3 whitespace-nowrap">
+                    <dt className="text-muted">{b.recouped >= 0 ? "Đã hoàn vốn, lãi" : "Thu về"}</dt>
+                    <dd className="tnum font-medium text-jade">{b.recouped >= 0 ? vnd(b.recouped) : vnd(b.revenue)}</dd>
+                  </div>
+                </dl>
+
+                <div className="hidden text-right md:block">
                   <p className="tnum font-semibold">{vnd(b.totalCost + b.shipCost)}</p>
                   <p className="tnum text-xs text-muted">
                     {b.shipCost > 0 ? (
