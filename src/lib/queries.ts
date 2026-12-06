@@ -4,6 +4,8 @@ import { batches, expenses, sales, settings } from "@/db/schema";
 
 /** Lọc theo lô hàng (nhiều lô); rỗng/undefined = tất cả */
 export type BatchScope = number[] | undefined;
+/** "1,3,x" → [1, 3] (bỏ giá trị không phải số nguyên dương, bỏ trùng) */
+export const parseBatchIds = (s?: string) => [...new Set((s ?? "").split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0))];
 const range = (from: string, to: string, b?: BatchScope) =>
   and(gte(sales.soldAt, from), lte(sales.soldAt, to), isNull(sales.deletedAt), b?.length ? inArray(sales.batchId, b) : undefined);
 /** Chi phí thuộc các lô: gắn thẳng vào lô, hoặc gắn với đơn thuộc lô đó */
@@ -160,8 +162,8 @@ export async function listSales(o: {
 }
 
 /** Tổng hợp theo đúng bộ lọc đang áp dụng ở trang Đơn hàng */
-export async function summarizeSales(o: { from: string; to: string; category?: string; q?: string; debt?: boolean; id?: number; kind?: SaleKind }) {
-  const conds = [range(o.from, o.to), kindCond(o.kind)];
+export async function summarizeSales(o: { from: string; to: string; category?: string; q?: string; debt?: boolean; id?: number; kind?: SaleKind; batches?: number[] }) {
+  const conds = [range(o.from, o.to, o.batches), kindCond(o.kind)];
   if (o.category) conds.push(eq(sales.category, o.category));
   if (o.debt) conds.push(sql`${sales.paid} < ${sales.price}`);
   if (o.id) conds.push(eq(sales.id, o.id));

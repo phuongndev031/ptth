@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { listSales } from "@/lib/queries";
+import { listSales, parseBatchIds } from "@/lib/queries";
 import { resolvePeriod } from "@/lib/period";
 
 const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
@@ -7,7 +7,7 @@ const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
 export async function GET(req: NextRequest) {
   const sp = Object.fromEntries(req.nextUrl.searchParams);
   const { from, to } = resolvePeriod(sp);
-  const rows = await listSales({ from, to, category: sp.category, q: sp.q, kind: sp.kind === "own" || sp.kind === "consigned" ? sp.kind : undefined });
+  const rows = await listSales({ from, to, category: sp.category, q: sp.q, kind: sp.kind === "own" || sp.kind === "consigned" ? sp.kind : undefined, batches: parseBatchIds(sp.b) });
   const head = ["Ngày", "Sản phẩm", "Loại", "Giá bán", "Giá vốn / giá chủ shop", "Lợi nhuận", "Bán hộ (chủ shop)", "Khách hàng", "Ghi chú"];
   const lines = rows.map((r) =>
     [r.soldAt, r.itemName, r.category, r.price, r.cost, r.price - r.cost, r.consigned ? r.ownerName || "Bán hộ" : "", r.customer, r.note]

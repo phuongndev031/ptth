@@ -370,7 +370,36 @@ export async function getInsights() {
   }).filter((b) => b.count > 0);
   const bestBand = bandRows.length > 1 ? [...bandRows].sort((a, b) => b.gross - a.gross)[0].key : null;
 
+  // ---- Dự báo theo nhịp bán: doanh thu/ngày của cửa sổ gần đây × số ngày còn lại
+  const revPerDay = sum(cur, rev) / windowDays;
+  // hôm nay đã nằm trong monthRev nên chỉ cộng các ngày sau; không thể bán quá số hàng còn trong kho
+  const runRateMore = revPerDay * Math.max(0, daysLeft - 1);
+  const forecastCapped = runRateMore > stockPotential;
+  const forecast = monthRev + Math.min(runRateMore, stockPotential);
+  const forecastGap = goal - forecast; // > 0: dự kiến thiếu; < 0: dự kiến dư
+
+  // ---- Lợi nhuận: lãi gộp − chi phí khác; biên tính theo tháng này (đủ đơn) hoặc cả lịch sử
+  const monthExp = sum(exps.filter((e) => e.spentAt >= monthStart), (e) => e.amount);
+  const monthProfit = sum(monthRows, gross) - monthExp;
+  const allProfit = totalGross - sum(exps, (e) => e.amount);
+  const profitMargin = monthRows.length >= 3 && monthRev > 0 ? monthProfit / monthRev : totalRev > 0 ? allProfit / totalRev : 0;
+  const profitAtGoal = goal * profitMargin;
+
+  // ---- Tiền thực thu trong tháng (theo giá bán các đơn của tháng)
+  const monthPaid = sum(monthRows, (s) => Math.min(s.paid, s.price));
+  const monthOwed = sum(monthRows, (s) => Math.max(0, s.price - s.paid));
+
   const plan = {
+    revPerDay,
+    forecast,
+    forecastCapped,
+    forecastGap,
+    monthProfit,
+    monthExp,
+    profitMargin,
+    profitAtGoal,
+    monthPaid,
+    monthOwed,
     goal,
     monthRev,
     monthCount: monthRows.length,

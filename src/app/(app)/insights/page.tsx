@@ -83,6 +83,38 @@ export default async function Plan() {
             <p className="text-sm text-muted">
               Hôm nay là ngày {p.dayNow} (tháng có {p.daysInMonth} ngày). Theo nhịp đều thì lúc này nên đạt khoảng <b className="text-ink">{m(p.expected)}</b>, còn {p.daysLeft} ngày nữa hết tháng.
             </p>
+            <div className="grid gap-3 border-t border-line/70 pt-3 sm:grid-cols-3">
+              <div>
+                <p className="stat-label">Dự kiến hết tháng</p>
+                <p className="tnum mt-1 whitespace-nowrap text-lg font-bold">{p.revPerDay > 0 ? <CountUp value={p.forecast} fmt="vnd" /> : "—"}</p>
+                <p className={`text-xs ${p.forecastGap > 0 ? "text-rose" : "text-jade"}`}>
+                  {p.revPerDay <= 0
+                    ? "chưa đủ dữ liệu bán"
+                    : p.forecastGap > 0
+                      ? `thiếu ${vnd(p.forecastGap)} so với mục tiêu${p.forecastCapped ? " (đã hết hàng để bán, cần nhập thêm)" : ""}`
+                      : `vượt mục tiêu ${vnd(-p.forecastGap)}${p.forecastCapped ? " (nếu bán hết kho)" : ""}`}
+                  {p.revPerDay > 0 && p.shortData ? ` · mới ${p.windowDays} ngày dữ liệu, chỉ để tham khảo` : ""}
+                </p>
+              </div>
+              <div>
+                <p className="stat-label">Lãi ròng tháng này</p>
+                <p className={`tnum mt-1 whitespace-nowrap text-lg font-bold ${p.monthProfit < 0 ? "text-rose" : "text-jade"}`}>
+                  <CountUp value={p.monthProfit} fmt="vnd" />
+                </p>
+                <p className="text-xs text-muted">
+                  đạt đủ mục tiêu thì lãi ≈ {vnd(Math.round(p.profitAtGoal))} (biên {Math.round(p.profitMargin * 100)}% sau chi phí)
+                </p>
+              </div>
+              <div>
+                <p className="stat-label">Tiền đã thu thật</p>
+                <p className="tnum mt-1 whitespace-nowrap text-lg font-bold">
+                  <CountUp value={p.monthPaid} fmt="vnd" />
+                </p>
+                <p className={`text-xs ${p.monthOwed > 0 ? "text-rose" : "text-muted"}`}>
+                  {p.monthOwed > 0 ? `còn ${vnd(p.monthOwed)} khách chưa trả (đơn tháng này)` : "các đơn tháng này đã thu đủ"}
+                </p>
+              </div>
+            </div>
           </div>
         )}
       </Block>
@@ -108,11 +140,11 @@ export default async function Plan() {
               <div className={`card no-lift p-4 text-[15px] leading-relaxed lg:p-5 ${p.shortfall > 0 ? "!border-gold/60" : ""}`}>
                 {p.shortfall <= 0 ? (
                   <>
-                    <b className="text-jade">Kho hiện tại đủ để đạt mục tiêu.</b> Bán hết {num(d.kpis.stockUnits)} vòng còn lại với mức lãi như đang bán (giá bán ≈ {p.markup.toFixed(2).replace(".", ",")} lần giá vốn) thu thêm khoảng <b><CountUp value={p.stockPotential} fmt="vnd" /></b>, đủ cho phần còn thiếu <CountUp value={p.gap} fmt="vnd" />.
+                    <b className="text-jade">Kho hiện tại đủ để đạt mục tiêu, nếu bán kịp trong tháng{p.revPerDay > 0 && p.forecastGap > 0 ? ` (nhịp hiện tại chưa kịp, cần đẩy nhanh hơn)` : ""}.</b> Bán hết {num(d.kpis.stockUnits)} vòng còn lại với mức lãi như đang bán (giá bán ≈ {p.markup.toFixed(2).replace(".", ",")} lần giá vốn) thu thêm khoảng <b><CountUp value={p.stockPotential} fmt="vnd" /></b>, đủ cho phần còn thiếu <CountUp value={p.gap} fmt="vnd" />.
                   </>
                 ) : (
                   <>
-                    <b className="text-gold">Chỉ bán hết kho hiện tại thì chưa đủ.</b> {num(d.kpis.stockUnits)} vòng còn lại thu thêm khoảng <b><CountUp value={p.stockPotential} fmt="vnd" /></b>, vẫn thiếu khoảng <b><CountUp value={p.shortfall} fmt="vnd" /></b>.
+                    <b className="text-gold">Ngay cả bán hết kho hiện tại cũng chưa đủ.</b> Mức tối đa: {num(d.kpis.stockUnits)} vòng còn lại thu thêm khoảng <b><CountUp value={p.stockPotential} fmt="vnd" /></b>, vẫn thiếu khoảng <b><CountUp value={p.shortfall} fmt="vnd" /></b>.
                     <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-ink/80">
                       <li>
                         Hoặc <b>nhập thêm một lô</b> khoảng <CountUp value={p.extraCapital} fmt="vnd" /> vốn và bán kịp trong tháng.
@@ -155,6 +187,11 @@ export default async function Plan() {
                 </div>
                 <ProgressBar pct={b.sellThrough * 100} label={`Đã bán ${Math.round(b.sellThrough * 100)}% vốn của lô`} />
                 {b.remaining > 0 && <p className="tnum text-xs text-muted">Còn {b.remaining} vòng, vốn còn trong kho {m(b.remainingCost)}</p>}
+                <p className={`tnum text-xs font-medium ${b.recouped >= 0 ? "text-jade" : "text-gold"}`}>
+                  {b.recouped >= 0
+                    ? `Đã hoàn vốn, lãi ${vnd(b.recouped)}`
+                    : `Thu về ${vnd(b.revenue)} / vốn ${vnd(b.totalCost + b.shipCost)}, cần bán thêm ${vnd(-b.recouped)} để hoàn vốn`}
+                </p>
               </li>
             ))}
             <li className="px-4 py-3 text-xs text-muted lg:px-5">Thanh tiến độ tính theo tiền vốn chứ không đếm số vòng, vì vòng 5 triệu và vòng 1 triệu không nặng bằng nhau.</li>
