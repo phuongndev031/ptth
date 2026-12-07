@@ -17,6 +17,5 @@ export async function saveGoal(_: FormState, fd: FormData): Promise<FormState> {
       .values({ key: "monthly_goal", value: String(v) })
       .onConflictDoUpdate({ target: settings.key, set: { value: String(v) } });
   }
-  revalidatePath("/", "layout");
   return { ok: true, n: Date.now() };
 }

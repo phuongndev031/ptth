@@ -4,16 +4,14 @@ import { deleteBatch, saveBatch } from "@/actions/batches";
 import type { BatchRow } from "@/lib/queries";
 import { fmtDate, vnd } from "@/lib/format";
 import { HistoryButton } from "./history-dialog";
-import { ConfirmDelete, Dialog, Field, MoneyInput, Req, SheetForm } from "./sale-dialog";
+import { ConfirmDelete, Dialog, Field, MoneyInput, Req, SheetForm, useSaved } from "./sale-dialog";
 import { DatePicker } from "./ui/date-picker";
 
 const todayVN = () => new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
 
 function BatchForm({ batch, onDone }: { batch?: BatchRow; onDone: () => void }) {
   const [state, action, pending] = useActionState(saveBatch, undefined);
-  useEffect(() => {
-    if (state?.ok) onDone();
-  }, [state, onDone]);
+  useSaved(state, onDone);
   return (
     <SheetForm title={batch ? "Sửa lô hàng" : "Nhập lô hàng"} action={action} onClose={onDone} pending={pending} submit="Lưu lô hàng" error={state?.error} errors={state?.errors}>
       {batch && <input type="hidden" name="id" value={batch.id} />}

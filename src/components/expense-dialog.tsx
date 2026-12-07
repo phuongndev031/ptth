@@ -6,7 +6,7 @@ import { EXPENSE_HINT, EXPENSE_KINDS } from "@/lib/categories";
 import { fmtDate, vnd } from "@/lib/format";
 import { useBatches } from "./batch-context";
 import { HistoryButton } from "./history-dialog";
-import { ConfirmDelete, Dialog, Field, MoneyInput, Req, SheetForm } from "./sale-dialog";
+import { ConfirmDelete, Dialog, Field, MoneyInput, Req, SheetForm, useSaved } from "./sale-dialog";
 import { DatePicker } from "./ui/date-picker";
 import { Select } from "./ui/select";
 
@@ -18,9 +18,7 @@ function ExpenseForm({ expense, sales, onDone }: { expense?: Expense; sales: Sal
   const [state, action, pending] = useActionState(saveExpense, undefined);
   const batches = useBatches();
   const [kind, setKind] = useState<string>(expense?.kind && (EXPENSE_KINDS as readonly string[]).includes(expense.kind) ? expense.kind : expense ? "Khác" : EXPENSE_KINDS[0]);
-  useEffect(() => {
-    if (state?.ok) onDone();
-  }, [state, onDone]);
+  useSaved(state, onDone);
 
   const options = [
     { value: "", label: "Không gắn với đơn nào" },

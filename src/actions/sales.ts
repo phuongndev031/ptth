@@ -30,7 +30,17 @@ const schema = z.object({
 
 export type FormState = FS;
 
-export async function saveSale(_: FormState, fd: FormData): Promise<FormState> {
+export async function saveSale(prev: FormState, fd: FormData): Promise<FormState> {
+  try {
+    return await saveSaleInner(prev, fd);
+  } catch (err) {
+    // Lỗi kết nối / hết thời gian chờ database: báo ngay thay vì để form quay "Đang lưu…" mãi
+    console.error("saveSale failed", err);
+    return { error: "Kết nối tới máy chủ bị chậm hoặc gián đoạn. Đơn có thể đã được lưu, hãy xem danh sách đơn hàng trước khi lưu lại để tránh trùng." };
+  }
+}
+
+async function saveSaleInner(_: FormState, fd: FormData): Promise<FormState> {
   const r = schema.safeParse(Object.fromEntries(fd));
   // Kiểm tra một lượt, báo mọi ô sai cùng lúc
   const errors: Record<string, string> = r.success ? {} : (zodErrors(r.error).errors ?? {});
@@ -63,16 +73,19 @@ export async function saveSale(_: FormState, fd: FormData): Promise<FormState> {
   if (!d.consigned && rawBatch !== "none") {
     batchId = Number(rawBatch);
     if (!Number.isInteger(batchId) || batchId <= 0) return { errors: { batchId: "Lô hàng không hợp lệ" } };
-    const [b] = await db()
-      .select({ quantity: batches.quantity })
-      .from(batches)
-      .where(and(eq(batches.id, batchId), isNull(batches.deletedAt)));
+    // hai truy vấn độc lập: chạy song song để đỡ một lượt chờ mạng
+    const [[b], [{ sold }]] = await Promise.all([
+      db()
+        .select({ quantity: batches.quantity })
+        .from(batches)
+        .where(and(eq(batches.id, batchId), isNull(batches.deletedAt))),
+      // số vòng đã bán từ lô, không tính chính đơn đang sửa
+      db()
+        .select({ sold: sql<number>`count(*)::int` })
+        .from(sales)
+        .where(and(eq(sales.batchId, batchId), isNull(sales.deletedAt), id ? ne(sales.id, id) : undefined)),
+    ]);
     if (!b) return { errors: { batchId: "Lô hàng không tồn tại" } };
-    // số vòng đã bán từ lô, không tính chính đơn đang sửa
-    const [{ sold }] = await db()
-      .select({ sold: sql<number>`count(*)::int` })
-      .from(sales)
-      .where(and(eq(sales.batchId, batchId), isNull(sales.deletedAt), id ? ne(sales.id, id) : undefined));
     if (sold >= b.quantity) return { errors: { batchId: "Lô này đã bán hết, hãy chọn lô khác" } };
   }
 
@@ -97,7 +110,8 @@ export async function saveSale(_: FormState, fd: FormData): Promise<FormState> {
     const [{ id: newId }] = await db().insert(sales).values(row).returning({ id: sales.id });
     await logAudit({ entity: "sale", entityId: newId, action: "create", title: row.itemName, changes: diff(null, after, SALE_DEFS) });
   }
-  revalidatePath("/", "layout");
+  // Không revalidate ở đây: dựng lại trang trong chính action làm modal phải chờ cả trang tải xong mới đóng.
+  // Client sẽ tự router.refresh() sau khi đóng modal (xem useSaved).
   return { ok: true, n: Date.now() };
 }
 
@@ -121,7 +135,6 @@ export async function collectPayment(_: FormState, fd: FormData): Promise<FormSt
     const changes = diff(old, now, SALE_DEFS.filter((d) => d.key === "paid" || d.key === "dueAt"));
     await logAudit({ entity: "sale", entityId: id, action: "payment", title: old.itemName, changes });
   }
-  revalidatePath("/", "layout");
   return { ok: true, n: Date.now() };
 }
 

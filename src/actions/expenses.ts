@@ -55,7 +55,6 @@ export async function saveExpense(_: FormState, fd: FormData): Promise<FormState
   } catch {
     return { error: "Không lưu được (đơn gắn kèm có thể đã bị xoá)." };
   }
-  revalidatePath("/", "layout");
   return { ok: true, n: Date.now() };
 }
 

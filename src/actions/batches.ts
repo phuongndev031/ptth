@@ -48,7 +48,6 @@ export async function saveBatch(_: BatchState, fd: FormData): Promise<BatchState
     const [{ id: newId }] = await db().insert(batches).values(row).returning({ id: batches.id });
     await logAudit({ entity: "batch", entityId: newId, action: "create", title: row.name, changes: diff(null, row, BATCH_DEFS) });
   }
-  revalidatePath("/", "layout");
   return { ok: true, n: Date.now() };
 }
 

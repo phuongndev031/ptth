@@ -1,5 +1,6 @@
 "use client";
 import { createContext, startTransition, useActionState, useContext, useEffect, useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { collectPayment, deleteSale, saveSale } from "@/actions/sales";
 import { CATEGORIES } from "@/lib/categories";
 import { owed, payStatus } from "@/lib/debt";
@@ -83,6 +84,20 @@ export function Field({ name, children }: { name: string; children: React.ReactN
   );
 }
 
+/**
+ * Khi server báo lưu xong: đóng modal NGAY, rồi mới làm mới dữ liệu trang ở nền.
+ * (Trước đây action tự revalidate nên modal phải chờ cả trang dựng lại xong mới đóng; mạng chậm là bị treo "Đang lưu…".)
+ */
+export function useSaved(state: { ok?: boolean } | undefined, onDone: () => void) {
+  const router = useRouter();
+  useEffect(() => {
+    if (state?.ok) {
+      onDone();
+      router.refresh();
+    }
+  }, [state, onDone, router]);
+}
+
 /** Khung form dùng chung cho mọi modal: tiêu đề + nút đóng cố định trên, nội dung cuộn, nút hành động cố định dưới */
 export function SheetForm({
   title,
@@ -111,6 +126,18 @@ export function SheetForm({
   const shown: Record<string, string> = {};
   for (const [k, v] of Object.entries(errors ?? {})) if (!cleared.includes(k)) shown[k] = v;
   const ctx: FieldCtxValue = { errors: shown, clear: (k) => setCleared((c) => (c.includes(k) ? c : [...c, k])) };
+
+  // Lưu quá lâu (mạng chậm / máy chủ đang thức dậy): báo cho người dùng biết thay vì quay mãi
+  const router = useRouter();
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!pending) {
+      setSlow(false);
+      return;
+    }
+    const t = setTimeout(() => setSlow(true), 10_000);
+    return () => clearTimeout(t);
+  }, [pending]);
 
   // Sau mỗi lần lưu bị từ chối: cuộn tới và focus ô lỗi đầu tiên
   useEffect(() => {
@@ -145,6 +172,15 @@ export function SheetForm({
       <div className="sheet-body">
         <FieldCtx.Provider value={ctx}>{children}</FieldCtx.Provider>
         {error && <p className="text-sm text-danger">{error}</p>}
+        {slow && (
+          <p className="rounded-xl border border-gold/50 bg-gold/10 p-3 text-sm leading-relaxed">
+            Máy chủ đang phản hồi chậm. Dữ liệu có thể đã được lưu. Bấm{" "}
+            <button type="button" className="font-semibold text-jade underline" onClick={() => (router.refresh(), onClose())}>
+              Đóng và làm mới
+            </button>{" "}
+            rồi xem lại danh sách trước khi lưu lại, để tránh bị trùng.
+          </p>
+        )}
       </div>
       <footer className="sheet-foot">
         <button type="button" className="btn btn-ghost flex-1" onClick={onClose}>
@@ -165,9 +201,7 @@ function SaleForm({ sale, onDone }: { sale?: Sale; onDone: () => void }) {
   const [consigned, setConsigned] = useState(sale?.consigned ?? false);
   const st = sale ? payStatus(sale.price, sale.paid) : "paid";
   const [mode, setMode] = useState<"full" | "deposit" | "none">(st === "paid" ? "full" : st === "partial" ? "deposit" : "none");
-  useEffect(() => {
-    if (state?.ok) onDone();
-  }, [state, onDone]);
+  useSaved(state, onDone);
 
   return (
     <SheetForm title={sale ? "Sửa đơn bán" : "Bán hàng"} action={action} onClose={onDone} pending={pending} submit="Lưu đơn" error={state?.error} errors={state?.errors}>
@@ -353,9 +387,7 @@ export function NewSaleButton({ variant = "button" }: { variant?: "button" | "si
 
 function CollectForm({ sale, onDone }: { sale: Sale; onDone: () => void }) {
   const [state, action, pending] = useActionState(collectPayment, undefined);
-  useEffect(() => {
-    if (state?.ok) onDone();
-  }, [state, onDone]);
+  useSaved(state, onDone);
   const left = owed(sale.price, sale.paid);
   return (
     <SheetForm title="Thu tiền" action={action} onClose={onDone} pending={pending} submit="Xác nhận đã thu" error={state?.error} errors={state?.errors}>
