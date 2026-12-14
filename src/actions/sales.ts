@@ -7,6 +7,7 @@ import { batches, sales } from "@/db/schema";
 import { batchName, diff, logAudit, SALE_DEFS } from "@/lib/audit";
 import { CATEGORIES } from "@/lib/categories";
 import { zodErrors, type FormState as FS } from "@/lib/form-state";
+import { fmtDate, vnd } from "@/lib/format";
 
 const money = z.preprocess(
   (v) => Number(String(v ?? "").replace(/[^\d]/g, "") || 0),
@@ -83,7 +84,7 @@ async function saveSaleInner(_: FormState, fd: FormData): Promise<FormState> {
       db()
         .select({ sold: sql<number>`count(*)::int` })
         .from(sales)
-        .where(and(eq(sales.batchId, batchId), isNull(sales.deletedAt), id ? ne(sales.id, id) : undefined)),
+        .where(and(eq(sales.batchId, batchId), isNull(sales.deletedAt), isNull(sales.returnedAt), id ? ne(sales.id, id) : undefined)),
     ]);
     if (!b) return { errors: { batchId: "Lô hàng không tồn tại" } };
     if (sold >= b.quantity) return { errors: { batchId: "Lô này đã bán hết, hãy chọn lô khác" } };
@@ -101,6 +102,7 @@ async function saveSaleInner(_: FormState, fd: FormData): Promise<FormState> {
   const after = { ...row, batch: await batchName(batchId) };
   if (id) {
     const [old] = await db().select().from(sales).where(and(eq(sales.id, id), isNull(sales.deletedAt)));
+    if (old?.returnedAt) return { error: "Đơn này đã hoàn hàng. Hãy huỷ hoàn trước khi sửa đơn." };
     await db().update(sales).set(row).where(and(eq(sales.id, id), isNull(sales.deletedAt)));
     if (old) {
       const changes = diff({ ...old, batch: await batchName(old.batchId) }, after, SALE_DEFS);
@@ -122,6 +124,7 @@ export async function collectPayment(_: FormState, fd: FormData): Promise<FormSt
   if (!id) return { error: "Thiếu đơn hàng" };
   if (amount <= 0) return { errors: { amount: "Nhập số tiền khách trả" } };
   const [old] = await db().select().from(sales).where(and(eq(sales.id, id), isNull(sales.deletedAt)));
+  if (old?.returnedAt) return { error: "Đơn này đã hoàn hàng nên không thu thêm tiền được." };
   // cộng dồn, không vượt quá giá bán; thu đủ thì bỏ ngày hẹn
   await db()
     .update(sales)
@@ -136,6 +139,62 @@ export async function collectPayment(_: FormState, fd: FormData): Promise<FormSt
     await logAudit({ entity: "sale", entityId: id, action: "payment", title: old.itemName, changes });
   }
   return { ok: true, n: Date.now() };
+}
+
+/**
+ * Khách trả hàng: đánh dấu đơn đã hoàn (hàng về kho), ghi số tiền hoàn lại khách (≤ số khách đã trả).
+ * Phần giữ lại (đã thu − đã hoàn) vẫn tính là doanh thu / lợi nhuận.
+ */
+export async function returnSale(_: FormState, fd: FormData): Promise<FormState> {
+  try {
+    const id = Number(fd.get("id"));
+    if (!id) return { error: "Thiếu đơn hàng" };
+    const returnedAt = String(fd.get("returnedAt") ?? "");
+    const reason = String(fd.get("reason") ?? "").trim().slice(0, 500);
+    const refund = Number(String(fd.get("refund") ?? "").replace(/[^\d]/g, "") || 0);
+    const errors: Record<string, string> = {};
+    if (!isoDate.test(returnedAt)) errors.returnedAt = "Chọn ngày hoàn";
+    const [old] = await db().select().from(sales).where(and(eq(sales.id, id), isNull(sales.deletedAt)));
+    if (!old) return { error: "Đơn hàng không còn tồn tại" };
+    if (old.returnedAt) return { error: "Đơn này đã được hoàn rồi" };
+    if (!isoDate.test(returnedAt) || returnedAt < old.soldAt) errors.returnedAt = errors.returnedAt ?? "Ngày hoàn không được trước ngày bán";
+    if (refund > old.paid) errors.refund = `Không hoàn quá số khách đã trả (${vnd(old.paid)})`;
+    if (Object.keys(errors).length) return { errors };
+    await db()
+      .update(sales)
+      .set({ returnedAt, refundAmount: refund, returnReason: reason || null, dueAt: null })
+      .where(and(eq(sales.id, id), isNull(sales.deletedAt), isNull(sales.returnedAt)));
+    await logAudit({
+      entity: "sale",
+      entityId: id,
+      action: "return",
+      title: old.itemName,
+      changes: [
+        { label: "Ngày hoàn", from: null, to: fmtDate(returnedAt) },
+        { label: "Đã hoàn lại khách", from: null, to: vnd(refund) },
+        { label: "Phần giữ lại", from: null, to: vnd(old.paid - refund) },
+        ...(reason ? [{ label: "Lý do", from: null, to: reason }] : []),
+      ],
+    });
+    return { ok: true, n: Date.now() };
+  } catch (err) {
+    console.error("returnSale failed", err);
+    return { error: "Kết nối tới máy chủ bị chậm hoặc gián đoạn. Hãy xem lại trạng thái đơn trước khi thử lại." };
+  }
+}
+
+/** Huỷ hoàn (bấm nhầm): đơn trở lại là đơn đã bán bình thường */
+export async function unreturnSale(id: number) {
+  const [old] = await db().select().from(sales).where(and(eq(sales.id, id), isNull(sales.deletedAt)));
+  if (!old?.returnedAt) return;
+  await db().update(sales).set({ returnedAt: null, refundAmount: 0, returnReason: null }).where(eq(sales.id, id));
+  await logAudit({
+    entity: "sale",
+    entityId: id,
+    action: "unreturn",
+    title: old.itemName,
+    changes: [{ label: "Hoàn hàng", from: `Đã hoàn ${vnd(old.refundAmount)}`, to: "Đã huỷ hoàn" }],
+  });
 }
 
 export async function deleteSale(id: number) {

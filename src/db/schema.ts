@@ -37,6 +37,14 @@ export const sales = pgTable("sales", {
   consigned: boolean("consigned").notNull().default(false),
   /** Tên chủ shop (chỉ với đơn bán hộ) */
   ownerName: text("owner_name"),
+  /**
+   * Khách trả hàng: có ngày = đơn đã hoàn. Hàng quay lại kho (không tính là đã bán, không có giá vốn),
+   * khách được hoàn `refundAmount`; phần giữ lại (paid − refundAmount) vẫn là doanh thu / lợi nhuận.
+   */
+  returnedAt: date("returned_at"),
+  /** Số tiền đã hoàn lại cho khách (≤ paid) */
+  refundAmount: bigint("refund_amount", { mode: "number" }).notNull().default(0),
+  returnReason: text("return_reason"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   /** Xoá mềm: có giá trị = đã xoá, ẩn khỏi mọi báo cáo */
   deletedAt: timestamp("deleted_at"),

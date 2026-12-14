@@ -8,6 +8,8 @@ const ACTION: Record<string, { label: string; dot: string; chip: string }> = {
   update: { label: "Chỉnh sửa", dot: "bg-gold", chip: "bg-gold/15 text-gold" },
   payment: { label: "Thu thêm tiền", dot: "bg-jade", chip: "bg-jade-soft text-jade" },
   delete: { label: "Đã xoá", dot: "bg-rose", chip: "bg-rose-soft text-rose" },
+  return: { label: "Hoàn hàng", dot: "bg-gold", chip: "bg-gold/15 text-gold" },
+  unreturn: { label: "Huỷ hoàn", dot: "bg-gold", chip: "bg-gold/15 text-gold" },
 };
 
 const TZ = "Asia/Ho_Chi_Minh";

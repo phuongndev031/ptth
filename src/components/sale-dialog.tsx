@@ -1,7 +1,7 @@
 "use client";
 import { createContext, startTransition, useActionState, useContext, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { collectPayment, deleteSale, saveSale } from "@/actions/sales";
+import { collectPayment, deleteSale, returnSale, saveSale, unreturnSale } from "@/actions/sales";
 import { CATEGORIES } from "@/lib/categories";
 import { owed, payStatus } from "@/lib/debt";
 import { fmtDate, vnd } from "@/lib/format";
@@ -408,6 +408,38 @@ function CollectForm({ sale, onDone }: { sale: Sale; onDone: () => void }) {
   );
 }
 
+function ReturnForm({ sale, onDone }: { sale: Sale; onDone: () => void }) {
+  const [state, action, pending] = useActionState(returnSale, undefined);
+  useSaved(state, onDone);
+  return (
+    <SheetForm title="Hoàn hàng" action={action} onClose={onDone} pending={pending} submit="Xác nhận hoàn hàng" error={state?.error} errors={state?.errors}>
+      <input type="hidden" name="id" value={sale.id} />
+      <div className="rounded-2xl border border-line bg-bg/60 p-3.5 text-sm">
+        <p className="font-medium">{sale.itemName}</p>
+        <p className="tnum mt-1 text-muted">
+          Giá bán {vnd(sale.price)} · khách đã trả {vnd(sale.paid)}
+        </p>
+        <p className="mt-1 text-xs text-muted">Hàng sẽ quay lại kho để bán tiếp, đơn không còn tính là đã bán.</p>
+      </div>
+      <Field name="refund">
+        <label className="label">Tiền hoàn lại khách (triệu đồng)</label>
+        <MoneyInput name="refund" defaultValue={sale.paid} placeholder="0" autoFocus />
+        <p className="mt-1 text-xs text-muted">
+          Mặc định hoàn đủ số khách đã trả; tối đa {vnd(sale.paid)}. Phần không hoàn (đã trả − hoàn lại) được tính là doanh thu / lợi nhuận.
+        </p>
+      </Field>
+      <Field name="returnedAt">
+        <label className="label">Ngày hoàn <Req /></label>
+        <DatePicker name="returnedAt" defaultValue={todayVN()} />
+      </Field>
+      <div>
+        <label className="label">Lý do hoàn</label>
+        <textarea className="field" name="reason" rows={2} placeholder="VD: khách đổi ý, không vừa size…" />
+      </div>
+    </SheetForm>
+  );
+}
+
 /** Hộp thoại xác nhận xoá dùng chung (đơn hàng, chi phí) */
 export function ConfirmDelete({
   open,
@@ -462,11 +494,41 @@ export function SaleRowActions({ sale, hideButtons = false }: { sale: Sale; hide
   const [collecting, setCollecting] = useState(false);
   const [open, setOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [returning, setReturning] = useState(false);
+  const [undoing, startUndo] = useTransition();
+  const router = useRouter();
   const close = () => setOpen(false);
+  const returned = !!sale.returnedAt;
   return (
     <>
       <div className="row-actions flex items-center justify-start gap-0.5 xl:justify-end" hidden={hideButtons}>
-        {sale.paid < sale.price && (
+        {!returned && (
+          <button type="button" onClick={() => setReturning(true)} aria-label="Hoàn hàng" data-tip="Hoàn hàng" className="icon-btn tip !text-gold">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3" />
+            </svg>
+          </button>
+        )}
+        {returned && (
+          <button
+            type="button"
+            disabled={undoing}
+            onClick={() =>
+              startUndo(async () => {
+                await unreturnSale(sale.id);
+                router.refresh();
+              })
+            }
+            aria-label="Huỷ hoàn"
+            data-tip="Huỷ hoàn (bán lại như cũ)"
+            className="icon-btn tip !text-gold"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M15 14l5-5-5-5M20 9H10a6 6 0 000 12h3" />
+            </svg>
+          </button>
+        )}
+        {!returned && sale.paid < sale.price && (
           <button type="button" onClick={() => setCollecting(true)} aria-label="Thu tiền" data-tip="Thu tiền" className="icon-btn tip !text-jade">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
               <path d="M3 7h16a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V7zM3 7l12-3v3M16 13.5h2" />
@@ -474,11 +536,13 @@ export function SaleRowActions({ sale, hideButtons = false }: { sale: Sale; hide
           </button>
         )}
         <HistoryButton entity="sale" id={sale.id} title={sale.itemName} />
-        <button type="button" onClick={() => setOpen(true)} data-edit aria-label="Sửa đơn" data-tip="Sửa đơn" className="icon-btn tip">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M4 20h4L18.5 9.5a2.1 2.1 0 00-3-3L5 17v3zM14 7l3 3" />
-          </svg>
-        </button>
+        {!returned && (
+          <button type="button" onClick={() => setOpen(true)} data-edit aria-label="Sửa đơn" data-tip="Sửa đơn" className="icon-btn tip">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M4 20h4L18.5 9.5a2.1 2.1 0 00-3-3L5 17v3zM14 7l3 3" />
+            </svg>
+          </button>
+        )}
         <button type="button" onClick={() => setConfirming(true)} aria-label="Xoá đơn" data-tip="Xoá đơn" className="icon-btn icon-btn-danger tip tip-danger">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
             <path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 002 2h6a2 2 0 002-2l1-12M9 7V4h6v3" />
@@ -490,6 +554,9 @@ export function SaleRowActions({ sale, hideButtons = false }: { sale: Sale; hide
       </Dialog>
       <Dialog open={collecting} onClose={() => setCollecting(false)}>
         <CollectForm sale={sale} onDone={() => setCollecting(false)} />
+      </Dialog>
+      <Dialog open={returning} onClose={() => setReturning(false)}>
+        <ReturnForm sale={sale} onDone={() => setReturning(false)} />
       </Dialog>
       <ConfirmDelete
         open={confirming}

@@ -4,7 +4,7 @@ import { auditLog, batches, sales, type AuditChange } from "@/db/schema";
 import { fmtDate, num, vnd } from "./format";
 
 export type AuditEntity = "sale" | "batch" | "expense";
-export type AuditAction = "create" | "update" | "delete" | "payment";
+export type AuditAction = "create" | "update" | "delete" | "payment" | "return" | "unreturn";
 
 type Def = { key: string; label: string; fmt?: (v: unknown) => string };
 type View = Record<string, unknown>;

@@ -13,7 +13,7 @@ import { BatchFilter } from "@/components/batch-filter";
 
 export const dynamic = "force-dynamic";
 
-type SP = { p?: string; from?: string; to?: string; category?: string; q?: string; status?: string; id?: string; page?: string; kind?: string; b?: string };
+type SP = { p?: string; from?: string; to?: string; category?: string; q?: string; status?: string; ret?: string; id?: string; page?: string; kind?: string; b?: string };
 
 export default async function Orders({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
@@ -31,11 +31,13 @@ export default async function Orders({ searchParams }: { searchParams: Promise<S
   const allBatches = await listBatches();
   const picked = parseBatchIds(sp.b).filter((bid) => allBatches.some((x) => x.id === bid));
   const bParam = picked.length ? picked.join(",") : undefined;
-  const sum = await summarizeSales({ from, to, category, q, debt, id, kind, batches: picked });
+  const returned = sp.ret === "1";
+  const sum = await summarizeSales({ from, to, category, q, debt, id, kind, batches: picked, returned });
   const page = Math.min(pageOf(sp.page), Math.max(1, Math.ceil(sum.count / PAGE_SIZE)));
-  const rows = await listSales({ from, to, category, q, debt, id, kind, batches: picked, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE });
+  const rows = await listSales({ from, to, category, q, debt, id, kind, batches: picked, returned, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE });
   const pageHref = (p: number) => {
     const u = new URLSearchParams({ p: key });
+    if (returned) u.set("ret", "1");
     if (key === "custom") (u.set("from", per.from), u.set("to", per.to));
     if (bParam) u.set("b", bParam);
     if (debt) u.set("status", "debt");
@@ -48,8 +50,9 @@ export default async function Orders({ searchParams }: { searchParams: Promise<S
   };
   const linked = Object.fromEntries(await expensesBySale(rows.map((r) => r.id)));
 
-  const keep = (o: { category?: string; q?: string; kind?: string; b?: string | null }) => {
+  const keep = (o: { category?: string; q?: string; kind?: string; b?: string | null; ret?: boolean }) => {
     const u = new URLSearchParams({ p: key });
+    if ("ret" in o ? o.ret : returned) u.set("ret", "1");
     if (key === "custom") (u.set("from", per.from), u.set("to", per.to));
     const bb = "b" in o ? o.b : bParam; // mặc định giữ các lô đang chọn
     if (bb) u.set("b", bb);
@@ -65,7 +68,8 @@ export default async function Orders({ searchParams }: { searchParams: Promise<S
   if (q) exportQs.set("q", q);
   if (kind) exportQs.set("kind", kind);
   if (bParam) exportQs.set("b", bParam);
-  const filtered = !!(q || category || debt || id || kind || picked.length);
+  if (returned) exportQs.set("ret", "1");
+  const filtered = !!(q || category || debt || id || kind || picked.length || returned);
   const kindTabs = [
     [undefined, "Tất cả"],
     ["own", "Hàng của mình"],
@@ -102,7 +106,7 @@ export default async function Orders({ searchParams }: { searchParams: Promise<S
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:gap-4">
         <div className="card col-span-2 flex items-center justify-between p-4 sm:col-span-1 sm:block lg:p-5">
           <p className="stat-label">Số đơn</p>
-          <p className="tnum text-2xl font-bold sm:mt-1.5 lg:text-[28px]"><CountUp value={sum.count} /></p>
+          <p className="tnum text-2xl font-bold sm:mt-1.5 lg:text-[28px]"><CountUp value={returned ? sum.count : sum.active} />{!returned && sum.returnedCount > 0 && <span className="ml-1.5 text-xs font-medium text-muted">(+{sum.returnedCount} hoàn)</span>}</p>
         </div>
         <div className="card p-4 lg:p-5">
           <p className="stat-label">{debt ? "Giá trị đơn" : "Doanh thu"}</p>
@@ -161,6 +165,14 @@ export default async function Orders({ searchParams }: { searchParams: Promise<S
               {label}
             </Link>
           ))}
+          <Link
+            href={keep({ category, q, ret: !returned })}
+            className={`chip rounded-full border px-3.5 py-1.5 text-sm ${
+              returned ? "border-rose bg-rose text-white" : "border-line bg-bg text-ink hover:border-rose"
+            }`}
+          >
+            Đã hoàn
+          </Link>
         </div>
 
         {filtered && (
@@ -179,6 +191,11 @@ export default async function Orders({ searchParams }: { searchParams: Promise<S
             {picked.length > 0 && (
               <Link href={keep({ category, q, b: null })} className="chip-x">
                 {picked.length === 1 ? (allBatches.find((x) => x.id === picked[0])?.name ?? "1 lô") : `${picked.length} lô hàng`} <span aria-hidden>✕</span>
+              </Link>
+            )}
+            {returned && (
+              <Link href={keep({ category, q, ret: false })} className="chip-x">
+                Đã hoàn <span aria-hidden>✕</span>
               </Link>
             )}
             {kind && (

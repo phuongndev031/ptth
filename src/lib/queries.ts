@@ -19,10 +19,16 @@ const xrange = (from: string, to: string, b?: BatchScope) =>
       : undefined,
   );
 
-/** Doanh thu ghi nhận: đơn bán hộ chỉ tính phần chênh (giá bán − giá chủ shop lấy lại) */
-const REV = sql`case when ${sales.consigned} then ${sales.price} - ${sales.cost} else ${sales.price} end`;
-/** Giá vốn ghi nhận: đơn bán hộ không có giá vốn (tiền trả chủ shop không phải chi phí của mình) */
-const COST = sql`case when ${sales.consigned} then 0 else ${sales.cost} end`;
+/** Đơn đã hoàn (khách trả hàng): hàng về kho, không còn là đơn bán */
+const notReturned = isNull(sales.returnedAt);
+/** Phần tiền giữ lại sau khi hoàn = đã thu − đã hoàn lại khách */
+const KEPT = sql`(${sales.paid} - ${sales.refundAmount})`;
+/** Doanh thu ghi nhận: đơn bán hộ chỉ tính phần chênh (giá bán − giá chủ shop lấy lại); đơn đã hoàn chỉ còn phần tiền giữ lại */
+const REV = sql`case when ${sales.returnedAt} is not null then ${KEPT} when ${sales.consigned} then ${sales.price} - ${sales.cost} else ${sales.price} end`;
+/** Giá vốn ghi nhận: đơn bán hộ không có giá vốn (tiền trả chủ shop không phải chi phí của mình); đơn đã hoàn: hàng về kho nên không có giá vốn */
+const COST = sql`case when ${sales.returnedAt} is not null or ${sales.consigned} then 0 else ${sales.cost} end`;
+/** Lãi gộp của đơn (giá bán − giá vốn); đơn đã hoàn chỉ còn phần tiền giữ lại */
+const GROSS = sql`case when ${sales.returnedAt} is not null then ${KEPT} else ${sales.price} - ${sales.cost} end`;
 
 /** Lọc theo loại đơn: hàng của mình / bán hộ */
 export type SaleKind = "own" | "consigned";
@@ -37,7 +43,7 @@ export async function getConsigned(from: string, to: string, b?: BatchScope) {
       payOwner: sql<number>`coalesce(sum(${sales.cost}),0)::float8`,
     })
     .from(sales)
-    .where(and(range(from, to, b), eq(sales.consigned, true)));
+    .where(and(range(from, to, b), eq(sales.consigned, true), notReturned));
   return { ...r, share: r.sold - r.payOwner };
 }
 
@@ -57,7 +63,8 @@ export async function getSummary(from: string, to: string, b?: BatchScope) {
       .select({
         revenue: sql<number>`coalesce(sum(${REV}),0)::float8`,
         cost: sql<number>`coalesce(sum(${COST}),0)::float8`,
-        count: sql<number>`count(*)::int`,
+        // đơn đã hoàn không tính là đơn bán
+        count: sql<number>`(count(*) filter (where ${sales.returnedAt} is null))::int`,
       })
       .from(sales)
       .where(range(from, to, b)),
@@ -84,7 +91,7 @@ export async function getSeries(from: string, to: string, days: number, b?: Batc
       .select({
         k: key,
         revenue: sql<number>`sum(${REV})::float8`,
-        profit: sql<number>`sum(${sales.price} - ${sales.cost})::float8`,
+        profit: sql<number>`sum(${GROSS})::float8`,
       })
       .from(sales)
       .where(range(from, to, b))
@@ -142,12 +149,15 @@ export async function listSales(o: {
   id?: number;
   kind?: SaleKind;
   batches?: number[];
+  /** chỉ các đơn đã hoàn */
+  returned?: boolean;
   limit?: number;
   offset?: number;
 }) {
   const conds = [range(o.from, o.to, o.batches), kindCond(o.kind)];
   if (o.category) conds.push(eq(sales.category, o.category));
-  if (o.debt) conds.push(sql`${sales.paid} < ${sales.price}`);
+  if (o.returned) conds.push(sql`${sales.returnedAt} is not null`);
+  if (o.debt) conds.push(sql`${sales.paid} < ${sales.price} and ${sales.returnedAt} is null`);
   if (o.id) conds.push(eq(sales.id, o.id));
   if (o.q) {
     const like = `%${o.q.replace(/[%_]/g, "")}%`;
@@ -162,10 +172,11 @@ export async function listSales(o: {
 }
 
 /** Tổng hợp theo đúng bộ lọc đang áp dụng ở trang Đơn hàng */
-export async function summarizeSales(o: { from: string; to: string; category?: string; q?: string; debt?: boolean; id?: number; kind?: SaleKind; batches?: number[] }) {
+export async function summarizeSales(o: { from: string; to: string; category?: string; q?: string; debt?: boolean; id?: number; kind?: SaleKind; batches?: number[]; returned?: boolean }) {
   const conds = [range(o.from, o.to, o.batches), kindCond(o.kind)];
   if (o.category) conds.push(eq(sales.category, o.category));
-  if (o.debt) conds.push(sql`${sales.paid} < ${sales.price}`);
+  if (o.returned) conds.push(sql`${sales.returnedAt} is not null`);
+  if (o.debt) conds.push(sql`${sales.paid} < ${sales.price} and ${sales.returnedAt} is null`);
   if (o.id) conds.push(eq(sales.id, o.id));
   if (o.q) {
     const like = `%${o.q.replace(/[%_]/g, "")}%`;
@@ -176,8 +187,11 @@ export async function summarizeSales(o: { from: string; to: string; category?: s
       .select({
         revenue: sql<number>`coalesce(sum(${REV}),0)::float8`,
         cost: sql<number>`coalesce(sum(${COST}),0)::float8`,
-        owed: sql<number>`coalesce(sum(${sales.price} - ${sales.paid}),0)::float8`,
+        owed: sql<number>`coalesce(sum(case when ${sales.returnedAt} is null then ${sales.price} - ${sales.paid} else 0 end),0)::float8`,
+        // count: mọi dòng đang hiện (để phân trang); active: chỉ đơn chưa hoàn
         count: sql<number>`count(*)::int`,
+        active: sql<number>`(count(*) filter (where ${sales.returnedAt} is null))::int`,
+        returnedCount: sql<number>`(count(*) filter (where ${sales.returnedAt} is not null))::int`,
       })
       .from(sales)
       .where(and(...conds)),
@@ -270,7 +284,7 @@ export async function getDebt(today: string) {
       overdueTotal: sql<number>`coalesce(sum(${sales.price} - ${sales.paid}) filter (where ${sales.dueAt} is not null and ${sales.dueAt} < ${today}),0)::float8`,
     })
     .from(sales)
-    .where(and(sql`${sales.paid} < ${sales.price}`, isNull(sales.deletedAt)));
+    .where(and(sql`${sales.paid} < ${sales.price}`, isNull(sales.deletedAt), notReturned));
   return r;
 }
 
@@ -286,7 +300,7 @@ export async function getDueAlerts(today: string, soonDays = 3) {
       owed: sql<number>`(${sales.price} - ${sales.paid})::float8`,
     })
     .from(sales)
-    .where(and(sql`${sales.paid} < ${sales.price}`, isNull(sales.deletedAt), sql`${sales.dueAt} is not null`, lte(sales.dueAt, limit)))
+    .where(and(sql`${sales.paid} < ${sales.price}`, isNull(sales.deletedAt), sql`${sales.dueAt} is not null`, lte(sales.dueAt, limit), notReturned))
     .orderBy(sales.dueAt, sales.id);
   const t = new Date(`${today}T00:00:00Z`).getTime();
   return rows.map((r) => ({
@@ -311,7 +325,7 @@ export async function getAllDebts(today: string) {
       owed: sql<number>`(${sales.price} - ${sales.paid})::float8`,
     })
     .from(sales)
-    .where(and(sql`${sales.paid} < ${sales.price}`, isNull(sales.deletedAt)))
+    .where(and(sql`${sales.paid} < ${sales.price}`, isNull(sales.deletedAt), notReturned))
     .orderBy(sql`${sales.dueAt} asc nulls last`, sales.id);
   const t = new Date(`${today}T00:00:00Z`).getTime();
   return rows.map((r) => ({
@@ -368,10 +382,12 @@ export async function listBatches(): Promise<BatchRow[]> {
       totalCost: batches.totalCost,
       quantity: batches.quantity,
       note: batches.note,
-      sold: sql<number>`count(${sales.id})::int`,
-      revenue: sql<number>`coalesce(sum(${sales.price}),0)::float8`,
+      // đơn đã hoàn: hàng về kho nên không tính là vòng đã bán
+      sold: sql<number>`(count(${sales.id}) filter (where ${sales.returnedAt} is null))::int`,
+      // doanh thu của lô: đơn đã hoàn chỉ còn phần tiền giữ lại
+      revenue: sql<number>`coalesce(sum(case when ${sales.returnedAt} is not null then ${KEPT} else ${sales.price} end),0)::float8`,
       // tổng giá vốn các vòng đã bán của lô (mỗi vòng có giá vốn riêng)
-      costSold: sql<number>`coalesce(sum(${sales.cost}),0)::float8`,
+      costSold: sql<number>`coalesce(sum(case when ${sales.returnedAt} is not null then 0 else ${sales.cost} end),0)::float8`,
       // chi phí “Ship lô hàng” gắn với lô này
       shipCost: sql<number>`coalesce((select sum(${expenses.amount}) from ${expenses} where ${expenses.batchId} = ${batches.id} and ${expenses.deletedAt} is null),0)::float8`,
       shipCount: sql<number>`coalesce((select count(*) from ${expenses} where ${expenses.batchId} = ${batches.id} and ${expenses.deletedAt} is null),0)::int`,

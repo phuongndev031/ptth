@@ -24,7 +24,7 @@ export const TARGET_MARGIN = 0.3;
  */
 export async function getInsights() {
   const today = todayVN();
-  const [rows, exps, batches, goal] = await Promise.all([
+  const [allRows, exps, batches, goal] = await Promise.all([
     // chỉ lấy các cột cần dùng
     db()
       .select({
@@ -39,6 +39,8 @@ export async function getInsights() {
         dueAt: sales.dueAt,
         customer: sales.customer,
         consigned: sales.consigned,
+        returnedAt: sales.returnedAt,
+        refundAmount: sales.refundAmount,
       })
       .from(sales)
       .where(isNull(sales.deletedAt)),
@@ -50,17 +52,23 @@ export async function getInsights() {
     getGoal(),
   ]);
 
+  // Đơn đã hoàn: không còn là đơn bán (hàng về kho), chỉ phần giữ lại (đã thu − đã hoàn) là doanh thu / lãi
+  const rows = allRows.filter((s) => !s.returnedAt);
+  const keptRows = allRows.filter((s) => s.returnedAt);
+  const kept = (s: (typeof allRows)[number]) => s.paid - s.refundAmount;
   const rev = (s: (typeof rows)[number]) => (s.consigned ? s.price - s.cost : s.price);
   const gross = (s: (typeof rows)[number]) => s.price - s.cost;
   const sum = <T,>(a: T[], f: (x: T) => number) => a.reduce((s, x) => s + f(x), 0);
+  /** tiền giữ lại từ đơn hoàn bán từ ngày `from` */
+  const keptFrom = (from: string, to = "9999-12-31") => sum(keptRows.filter((s) => s.soldAt >= from && s.soldAt < to), kept);
 
   const n = rows.length;
   const d30 = addDays(today, -29);
   const d60 = addDays(today, -59);
   const cur = rows.filter((s) => s.soldAt >= d30);
   const prev = rows.filter((s) => s.soldAt >= d60 && s.soldAt < d30);
-  const curRev = sum(cur, rev);
-  const prevRev = sum(prev, rev);
+  const curRev = sum(cur, rev) + keptFrom(d30);
+  const prevRev = sum(prev, rev) + keptFrom(d60, d30);
   const growth = prevRev > 0 ? (curRev - prevRev) / prevRev : null;
 
   const firstSale = rows.reduce<string | null>((m, s) => (!m || s.soldAt < m ? s.soldAt : m), null);
@@ -113,16 +121,17 @@ export async function getInsights() {
     .sort((a, b) => b.gross - a.gross);
 
   // ---- Tổng hợp
-  const totalGross = sum(rows, gross);
-  const totalRev = sum(rows, rev);
+  const totalGross = sum(rows, gross) + sum(keptRows, kept);
+  const totalRev = sum(rows, rev) + sum(keptRows, kept);
   const exp90 = sum(
     exps.filter((e) => e.spentAt >= addDays(today, -89)),
     (e) => e.amount,
   );
-  const rev90 = sum(
-    rows.filter((s) => s.soldAt >= addDays(today, -89)),
-    rev,
-  );
+  const rev90 =
+    sum(
+      rows.filter((s) => s.soldAt >= addDays(today, -89)),
+      rev,
+    ) + keptFrom(addDays(today, -89));
   const margin = totalRev > 0 ? totalGross / totalRev : 0;
 
   // ---- Công nợ
@@ -299,7 +308,8 @@ export async function getInsights() {
   const dayNow = Number(today.slice(8));
   const daysLeft = daysInMonth - dayNow + 1; // gồm cả hôm nay
   const monthRows = rows.filter((s) => s.soldAt >= monthStart);
-  const monthRev = sum(monthRows, rev);
+  const monthKept = keptFrom(monthStart);
+  const monthRev = sum(monthRows, rev) + monthKept;
   // doanh thu TB mỗi đơn: ưu tiên tháng này (nếu đủ đơn), không thì cả lịch sử
   const avgOrder = monthRows.length >= 3 ? monthRev / monthRows.length : n ? totalRev / n : 0;
   const ownCosted = rows.filter((s) => !s.consigned && s.cost > 0);
@@ -380,13 +390,13 @@ export async function getInsights() {
 
   // ---- Lợi nhuận: lãi gộp − chi phí khác; biên tính theo tháng này (đủ đơn) hoặc cả lịch sử
   const monthExp = sum(exps.filter((e) => e.spentAt >= monthStart), (e) => e.amount);
-  const monthProfit = sum(monthRows, gross) - monthExp;
+  const monthProfit = sum(monthRows, gross) + monthKept - monthExp;
   const allProfit = totalGross - sum(exps, (e) => e.amount);
   const profitMargin = monthRows.length >= 3 && monthRev > 0 ? monthProfit / monthRev : totalRev > 0 ? allProfit / totalRev : 0;
   const profitAtGoal = goal * profitMargin;
 
   // ---- Tiền thực thu trong tháng (theo giá bán các đơn của tháng)
-  const monthPaid = sum(monthRows, (s) => Math.min(s.paid, s.price));
+  const monthPaid = sum(monthRows, (s) => Math.min(s.paid, s.price)) + monthKept;
   const monthOwed = sum(monthRows, (s) => Math.max(0, s.price - s.paid));
 
   const plan = {

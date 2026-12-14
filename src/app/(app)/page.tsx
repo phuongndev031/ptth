@@ -142,35 +142,6 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         </Link>
       </section>
 
-      {/* Bán hộ (tách riêng) */}
-      {cons.count > 0 && (
-        <Link href={`/orders?kind=consigned&p=${key}${key === "custom" ? `&from=${from}&to=${to}` : ""}`} className="card group block p-5 lg:p-6">
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="font-serif text-2xl font-semibold">Bán hộ</h2>
-            <span className="link-arrow text-sm font-medium text-jade">Xem đơn →</span>
-          </div>
-          <p className="mt-1 text-xs text-muted">Doanh thu &amp; lợi nhuận ở trên chỉ cộng phần chênh của các đơn này.</p>
-          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <div className="rounded-2xl border border-line bg-bg px-3.5 py-3">
-              <p className="text-xs text-muted">Số đơn</p>
-              <p className="tnum mt-1 text-base font-bold"><CountUp value={cons.count} /></p>
-            </div>
-            <div className="rounded-2xl border border-line bg-bg px-3.5 py-3">
-              <p className="text-xs text-muted">Tổng tiền bán</p>
-              <p className="tnum mt-1 text-base font-bold"><CountUp value={cons.sold} fmt="short" /></p>
-            </div>
-            <div className="rounded-2xl border border-line bg-bg px-3.5 py-3">
-              <p className="text-xs text-muted">Phải trả chủ shop</p>
-              <p className="tnum mt-1 text-base font-bold"><CountUp value={cons.payOwner} fmt="short" /></p>
-            </div>
-            <div className="rounded-2xl border border-line bg-bg px-3.5 py-3">
-              <p className="text-xs text-muted">Phần của bạn</p>
-              <p className="tnum mt-1 text-base font-bold text-jade"><CountUp value={cons.share} fmt="short" /></p>
-            </div>
-          </div>
-        </Link>
-      )}
-
       {/* Chart + category */}
       <section className="grid gap-5 xl:grid-cols-3">
         <div className="card p-5 xl:col-span-2 lg:p-6">
@@ -188,6 +159,50 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           <CategoryChart data={cats} />
         </div>
       </section>
+
+      {/* Bán hộ (tách riêng) */}
+      {cons.count > 0 && (
+        <Link href={`/orders?kind=consigned&p=${key}${key === "custom" ? `&from=${from}&to=${to}` : ""}`} className="card group block p-5 lg:p-6">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="font-serif text-2xl font-semibold">Bán hộ</h2>
+            <span className="link-arrow text-sm font-medium text-jade">Xem đơn →</span>
+          </div>
+          <p className="mt-1 text-xs text-muted">Doanh thu &amp; lợi nhuận ở trên chỉ cộng phần chênh của các đơn này.</p>
+          {(() => {
+            const total = Math.max(1, cons.sold);
+            const ownerPct = Math.min(100, Math.max(0, Math.round((cons.payOwner / total) * 100)));
+            const myPct = 100 - ownerPct;
+            return (
+              <div className="mt-4">
+                <div className="flex items-baseline justify-between gap-x-4 gap-y-0.5 max-sm:flex-col">
+                  <p className="text-sm text-muted">
+                    <b className="tnum text-base text-ink"><CountUp value={cons.count} /></b> đơn bán hộ · tổng tiền bán
+                  </p>
+                  <p className="tnum text-xl font-bold leading-tight sm:text-lg">
+                    <CountUp value={cons.sold} fmt="vnd" />
+                  </p>
+                </div>
+                {/* Thanh chia: tổng tiền bán = trả chủ shop + phần của bạn */}
+                <div className="mt-3 flex h-4 overflow-hidden rounded-full bg-bg" role="img" aria-label={`Trả chủ shop ${ownerPct}%, phần của bạn ${myPct}%`}>
+                  <div className="h-full bg-gold/70" style={{ width: `${ownerPct}%` }} />
+                  <div className="h-full bg-jade" style={{ width: `${myPct}%` }} />
+                </div>
+                {/* Điện thoại: mỗi ô một hàng (nhãn trái, số tiền phải) để số đầy đủ không bị tràn; từ sm: 2 cột */}
+                <div className="mt-3 grid gap-2.5 sm:grid-cols-2 sm:gap-3">
+                  <div className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-bg px-3.5 py-3 sm:block">
+                    <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted"><i className="h-2.5 w-2.5 shrink-0 rounded-full bg-gold/70" /><span>Phải trả chủ shop · {ownerPct}%</span></p>
+                    <p className="tnum whitespace-nowrap text-base font-bold sm:mt-1 sm:text-lg"><CountUp value={cons.payOwner} fmt="vnd" /></p>
+                  </div>
+                  <div className="flex items-center justify-between gap-3 rounded-2xl border border-jade/30 bg-jade-soft px-3.5 py-3 sm:block">
+                    <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted"><i className="h-2.5 w-2.5 shrink-0 rounded-full bg-jade" /><span>Phần của bạn · {myPct}%</span></p>
+                    <p className="tnum whitespace-nowrap text-base font-bold text-jade sm:mt-1 sm:text-lg"><CountUp value={cons.share} fmt="vnd" /></p>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+        </Link>
+      )}
 
       {/* Recent */}
       <section className="card p-5 lg:p-6">
